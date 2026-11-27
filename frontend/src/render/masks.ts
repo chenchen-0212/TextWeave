@@ -7,7 +7,7 @@ import type { Rect } from './background'
  *
  * 三种形态对「可用文字区」的影响不同，这是本项目与卡片类工具最本质的差异：
  *
- *   card     可用区 = 画布 − padding×2 − maskPad×2，**每页恒定**
+ *   card     可用区 = 画布 − padding×2 − (左右内边距之和 / 上下内边距之和)，**每页恒定**
  *   veil     可用区 = 画布 − padding×2，**每页恒定**
  *   gradient 可用区 = 画布 ×(1−transparentRatio) − padding×2，随参数变化
  *
@@ -92,8 +92,8 @@ export function getCardRegion(cfg: StyleConfig, mask: CardMask, geo: Geometry, c
     return { x: cx * W, y: cy * H, w: cw * W, h: ch * H }
   }
 
-  const minH = geo.lineHeight + mask.pad * 2
-  const h = Math.min(maxH, Math.max(minH, contentHeight + mask.pad * 2))
+  const minH = geo.lineHeight + mask.padTop + mask.padBottom
+  const h = Math.min(maxH, Math.max(minH, contentHeight + mask.padTop + mask.padBottom))
 
   let y = pad
   if (mask.position === 'center') {
@@ -105,10 +105,10 @@ export function getCardRegion(cfg: StyleConfig, mask: CardMask, geo: Geometry, c
   return { x: pad, y, w: maxW, h }
 }
 
-/** 文字起点：卡片内缩 maskPad（非 card 形态只内缩 padding）。 */
+/** 文字起点：卡片上内缩 padTop、左内缩 padLeft（非 card 形态只内缩 padding）。 */
 export function getTextOrigin(cfg: StyleConfig, mask: MaskConfig, geo: Geometry): { x: number; y: number } {
   if (mask.type === 'card') {
-    return { x: cfg.text.padding + mask.pad, y: cfg.text.padding + mask.pad }
+    return { x: cfg.text.padding + mask.padLeft, y: cfg.text.padding + mask.padTop }
   }
   return { x: cfg.text.padding, y: cfg.text.padding }
 }

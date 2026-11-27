@@ -76,6 +76,27 @@ func TestRetryable(t *testing.T) {
 	}
 }
 
+func TestParseOptimizeText(t *testing.T) {
+	cases := map[string]string{
+		`{"text":"正文\n第二段"}`:           "正文\n第二段",
+		"```json\n{\"text\":\"正文\"}\n```": "正文",
+		"说明如下：\n{\"text\":\"正文\"}\n以上。":  "正文",
+		"不是 JSON 的正文":                  "不是 JSON 的正文",
+	}
+	for in, want := range cases {
+		if got := parseOptimizeText(in); got != want {
+			t.Fatalf("parseOptimizeText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestOptimizeWithRejectsEmpty(t *testing.T) {
+	_, err := optimizeWith(context.Background(), stubChat{reply: ""}, nil)
+	if err == nil {
+		t.Fatal("模型没返回正文时应报错，而不是写入空文本")
+	}
+}
+
 func TestTruncate(t *testing.T) {
 	if got := truncate("短正文", 8000); got != "短正文" {
 		t.Fatalf("未超预算时不应改动，实际 %q", got)

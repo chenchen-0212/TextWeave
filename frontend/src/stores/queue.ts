@@ -130,12 +130,13 @@ export const useQueueStore = defineStore('queue', () => {
    * 这样切换任务不会丢改动，导出时也用的是各自任务自己的样式。
    */
   watch(
-    [() => app.text, () => app.cfg],
+    [() => app.activeText, () => app.cfg],
     () => {
       if (loading || !activeTaskId.value) return
       const t = tasks.value.find((it) => it.id === activeTaskId.value)
       if (!t) return
-      t.text = app.text.slice(0, MAX_TASK_TEXT)
+      // 存的是当前真正参与排版的正文（可能是素材优化结果）
+      t.text = app.activeText.slice(0, MAX_TASK_TEXT)
       t.config = cloneConfig(app.cfg)
     },
     { deep: true },
@@ -172,11 +173,11 @@ export const useQueueStore = defineStore('queue', () => {
   /** 把当前工作区（文本 + 背景图 + 封面标题 + 样式）捕获为新任务。 */
   function addTaskFromCurrent(): QueueTask | null {
     const name = app.primaryCoverTitle || ''
-    if (!app.text.trim() && !name) {
+    if (!app.activeText.trim() && !name) {
       lastError.value = '当前没有可捕获的内容，请先输入文本'
       return null
     }
-    return addTask({ name, text: app.text, bgPath: app.bgPath, bgName: app.bgName })
+    return addTask({ name, text: app.activeText, bgPath: app.bgPath, bgName: app.bgName })
   }
 
   /**
@@ -197,7 +198,8 @@ export const useQueueStore = defineStore('queue', () => {
     loading = true
     try {
       app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>)
-      app.text = task.text
+      // 任务里已是快照正文：按原文载入并复位风格，避免被当前风格缓存顶掉
+      app.setSourceText(task.text)
       activeTaskId.value = id
       lastError.value = ''
       // 换背景图是异步的，期间用户可能又点了别的任务
@@ -293,7 +295,7 @@ export const useQueueStore = defineStore('queue', () => {
             app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>)
             app.cfg.export.dir = outDir
           }
-          app.text = task.text
+          app.setSourceText(task.text)
         } finally {
           loading = false
         }

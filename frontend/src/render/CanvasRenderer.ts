@@ -182,14 +182,14 @@ export class CanvasRenderer {
         : cfg
 
     const mask = cover ? (cover.useOwnMask ? cover.mask : pageCfg.mask) : pageCfg.mask
-    const maskGeo: Geometry =
-      mask.type === 'card' && mask.pad !== geo.maskPad ? { ...geo, maskPad: mask.pad } : geo
 
+    // 蒙版的内边距由 mask 自己携带（getTextOrigin / getCardRegion 直接读），
+    // geo 只负责字号、行高与可用区，不需要按封面蒙版再拼一份。
     drawMask(
       ctx,
       pageCfg,
       mask,
-      maskGeo,
+      geo,
       page.usedHeight,
       maskImage,
       this.lastBgRect,

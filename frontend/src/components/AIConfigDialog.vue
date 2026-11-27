@@ -59,6 +59,39 @@ async function save(): Promise<void> {
       </div>
     </div>
 
+    <div class="field-label" style="margin-top: 14px">文本优化模型 · 生成素材正文</div>
+    <ParamField
+      label="基础 URL"
+      type="text"
+      :modelValue="ai.config.optimize.baseUrl"
+      placeholder="https://api.deepseek.com/v1"
+      @update:modelValue="(v:any) => (ai.config.optimize.baseUrl = String(v))"
+    />
+    <ParamField
+      label="API Key"
+      type="text"
+      :modelValue="ai.config.optimize.apiKey"
+      placeholder="sk-..."
+      @update:modelValue="(v) => (ai.config.optimize.apiKey = String(v))"
+    />
+    <ParamField
+      label="模型名称"
+      type="text"
+      :modelValue="ai.config.optimize.model"
+      placeholder="deepseek-chat"
+      @update:modelValue="(v) => (ai.config.optimize.model = String(v))"
+    />
+    <ParamField
+      label="上下文长度"
+      type="number"
+      :modelValue="ai.config.optimize.contextLength"
+      :min="1000"
+      :max="128000"
+      :step="1000"
+      unit="tokens"
+      @update:modelValue="(v) => (ai.config.optimize.contextLength = Number(v))"
+    />
+
     <div class="field-label" style="margin-top: 14px">生图模型</div>
     <ParamField
       label="请求地址"

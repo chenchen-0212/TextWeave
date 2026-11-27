@@ -21,6 +21,7 @@ import {
   ListFonts,
   LoadAIConfig,
   LoadConfig,
+  OptimizeText,
   PickAIConfigFile,
   PickAIConfigSavePath,
   PickFontFile,
@@ -336,6 +337,22 @@ export async function cancelCover(jobId: string): Promise<void> {
     await CancelCover(jobId)
   } catch {
     // 任务已结束：取消是幂等的，不必打扰用户
+  }
+}
+
+/** 文本素材优化：风格 prompt 由前端内置，原文由用户提供。 */
+export interface OptimizeRequest {
+  article: string
+  prompt: string
+}
+
+/** 调文本优化模型，返回已经提取好的素材正文。 */
+export async function optimizeText(jobId: string, req: OptimizeRequest): Promise<string> {
+  try {
+    const res = (await OptimizeText(jobId, req)) as unknown as { text?: string }
+    return res?.text ?? ''
+  } catch (e) {
+    throw new Error(describeError(e, '文本优化失败'))
   }
 }
 

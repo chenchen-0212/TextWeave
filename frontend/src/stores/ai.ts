@@ -13,6 +13,7 @@ import { useAppStore } from './config'
 import { pageCanvasSize } from '../core/pageCanvas'
 import { notify } from '../utils/toast'
 import { MAX_COVERS } from '../types'
+import { ORIGINAL_STYLE, OUTPUT_RULE, TEXT_STYLES } from '../utils/textStyle'
 
 export interface AIConfig {
   llm: {
@@ -27,6 +28,13 @@ export interface AIConfig {
     apiKey: string
     model: string
     quality: string
+  }
+  /** 文本素材优化模型：与生图提示词的 LLM 独立，可各自配不同供应商 */
+  optimize: {
+    baseUrl: string
+    apiKey: string
+    model: string
+    contextLength: number
   }
 }
 
@@ -64,6 +72,7 @@ function defaultConfig(): AIConfig {
   return {
     llm: { baseUrl: '', apiKey: '', model: '', systemPrompt: DEFAULT_SYSTEM_PROMPT, contextLength: 8000 },
     image: { baseUrl: '', apiKey: '', model: '', quality: 'high' },
+    optimize: { baseUrl: '', apiKey: '', model: '', contextLength: 8000 },
   }
 }
 
@@ -91,10 +100,12 @@ export const useAIStore = defineStore('ai', () => {
     const src = JSON.parse(raw) as {
       llm?: Partial<AIConfig['llm']>
       image?: Partial<AIConfig['image']>
+      optimize?: Partial<AIConfig['optimize']>
     }
     const d = defaultConfig()
     const llm = src.llm ?? {}
     const image = src.image ?? {}
+    const opt = src.optimize ?? {}
     config.llm.baseUrl = String(llm.baseUrl ?? d.llm.baseUrl)
     config.llm.apiKey = String(llm.apiKey ?? d.llm.apiKey)
     config.llm.model = String(llm.model ?? d.llm.model)
@@ -104,6 +115,12 @@ export const useAIStore = defineStore('ai', () => {
     config.image.apiKey = String(image.apiKey ?? '')
     config.image.model = String(image.model ?? '')
     config.image.quality = String(image.quality ?? '') || d.image.quality
+    // 旧 ai.json 没有 optimize 段：按空值处理，不影响现有封面流程
+    config.optimize.baseUrl = String(opt.baseUrl ?? '')
+    config.optimize.apiKey = String(opt.apiKey ?? '')
+    config.optimize.model = String(opt.model ?? '')
+    config.optimize.contextLength =
+      Number(opt.contextLength) > 0 ? Number(opt.contextLength) : d.optimize.contextLength
   }
 
   async function load(): Promise<void> {
@@ -145,6 +162,54 @@ export const useAIStore = defineStore('ai', () => {
     return Boolean(
       l.baseUrl.trim() && l.apiKey.trim() && l.model.trim() && i.baseUrl.trim() && i.apiKey.trim() && i.model.trim(),
     )
+  }
+
+  /** 文本优化只要自己那一段配置，不要求生图模型已填 */
+  function optimizeComplete(): boolean {
+    const o = config.optimize
+    return Boolean(o.baseUrl.trim() && o.apiKey.trim() && o.model.trim())
+  }
+
+  /**
+   * 生成指定风格的素材正文。
+   *
+   * 已有结果且不是强制重生成时直接返回（切换风格零请求）；
+   * 生成中的同风格再次点击也忽略，避免重复计费。
+   */
+  async function optimizeText(style: string, force = false): Promise<void> {
+    if (style === ORIGINAL_STYLE) return
+    const state = app.styleTexts[style]
+    if (!state || state.loading) return
+    if (!force && state.text) return
+
+    const article = app.text.trim()
+    if (!article) {
+      lastError.value = '请先在左侧输入正文'
+      return
+    }
+    const spec = TEXT_STYLES.find((s) => s.name === style)
+    if (!spec) return
+
+    await load()
+    if (!optimizeComplete()) {
+      lastError.value = '请先配置文本优化模型'
+      configOpen.value = true
+      return
+    }
+
+    state.loading = true
+    try {
+      state.text = await api.optimizeText(style, {
+        article,
+        prompt: `${spec.prompt}\n${OUTPUT_RULE}`,
+      })
+      app.notify(`${style}素材已生成`, 'success')
+    } catch (e) {
+      // 失败保留上一次的结果，用户可以再点重新生成
+      lastError.value = e instanceof Error ? e.message : '文本优化失败'
+    } finally {
+      state.loading = false
+    }
   }
 
   /** 导出当前配置到用户选的文件；文件含 API Key，只应留在本机 */
@@ -353,6 +418,9 @@ export const useAIStore = defineStore('ai', () => {
     exportConfig,
     importConfig,
     activeGenerating,
+    // 文本素材优化
+    optimizeComplete,
+    optimizeText,
     // 生图日志
     logs,
     loadLogs,

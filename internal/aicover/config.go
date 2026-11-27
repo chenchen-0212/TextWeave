@@ -41,10 +41,19 @@ type ImageConfig struct {
 	Quality string `json:"quality"`
 }
 
+// OptimizeConfig 文本素材优化模型配置，与生图提示词的 LLM 互不影响。
+type OptimizeConfig struct {
+	BaseURL       string `json:"baseUrl"`
+	APIKey        string `json:"apiKey"`
+	Model         string `json:"model"`
+	ContextLength int    `json:"contextLength"`
+}
+
 // Config 是 ai.json 的完整结构。
 type Config struct {
-	LLM   LLMConfig   `json:"llm"`
-	Image ImageConfig `json:"image"`
+	LLM      LLMConfig      `json:"llm"`
+	Image    ImageConfig    `json:"image"`
+	Optimize OptimizeConfig `json:"optimize"`
 }
 
 func configPath() string { return filepath.Join(config.MustDir(), fileName) }
@@ -107,6 +116,9 @@ func (c *Config) normalize() {
 	if strings.TrimSpace(c.Image.Quality) == "" {
 		c.Image.Quality = "high"
 	}
+	if c.Optimize.ContextLength <= 0 {
+		c.Optimize.ContextLength = 8000
+	}
 }
 
 // Validate 校验必需项。前端已有同样判断，这里守住 Go 侧边界。
@@ -129,6 +141,24 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.Image.Model) == "" {
 		missing = append(missing, "生图模型名称")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("请先配置 %s", strings.Join(missing, "、"))
+	}
+	return nil
+}
+
+// ValidateOptimize 只校验文本优化模型，不影响封面生成用的 Validate。
+func (c *Config) ValidateOptimize() error {
+	missing := []string{}
+	if strings.TrimSpace(c.Optimize.BaseURL) == "" {
+		missing = append(missing, "文本优化模型基础 URL")
+	}
+	if strings.TrimSpace(c.Optimize.APIKey) == "" {
+		missing = append(missing, "文本优化模型 API Key")
+	}
+	if strings.TrimSpace(c.Optimize.Model) == "" {
+		missing = append(missing, "文本优化模型名称")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("请先配置 %s", strings.Join(missing, "、"))

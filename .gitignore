@@ -26,3 +26,5 @@ build/windows/installer/tmp/
 .DS_Store
 Thumbs.db
 *.log
+
+.codeBuddy

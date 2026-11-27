@@ -226,6 +226,7 @@ export function sanitizeConfig(
     // 下限至少要 1，上限不能小于下限
     minPages: int(ct.minPages, d.constraint.minPages, 1, 100),
     maxPages: int(ct.maxPages, d.constraint.maxPages, 1, 200),
+    autoFont: bool(ct.autoFont, d.constraint.autoFont),
   }
   if (constraint.maxPages < constraint.minPages) {
     constraint.maxPages = constraint.minPages
@@ -476,6 +477,40 @@ function sanitizeOverlay(raw: unknown, keepPaths: boolean): StyleConfig['overlay
 }
 
 /**
+ * 底衬卡片内边距：上 / 下 / 左 / 右四边独立。
+ * 回退链：本边 → 本轴旧字段（padX / padY）→ 更早的单一 pad → 默认值，
+ * 老数据因此与升级前外观一致。
+ */
+function sanitizeCardPad(m: Record<string, unknown>, card: CardMask): {
+  padTop: number
+  padBottom: number
+  padLeft: number
+  padRight: number
+} {
+  const from = (v: unknown, def: number): number => int(v, def, 0, 400)
+  const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+  const legacy = n(m.pad)
+  const axisX = n(m.padX)
+  const axisY = n(m.padY)
+  // 单边缺失时先跟随同轴的另一边（半边数据不会变成 20 / 48 的错位），再退回本轴旧字段
+  const resolve = (own: unknown, sibling: unknown, axis: number | null, def: number): number => {
+    for (const c of [own, sibling, axis]) {
+      const v = n(c)
+      if (v !== null) return from(v, def)
+    }
+    return legacy !== null ? from(legacy, def) : def
+  }
+
+  return {
+    padTop: resolve(m.padTop, m.padBottom, axisY, card.padTop),
+    padBottom: resolve(m.padBottom, m.padTop, axisY, card.padBottom),
+    padLeft: resolve(m.padLeft, m.padRight, axisX, card.padLeft),
+    padRight: resolve(m.padRight, m.padLeft, axisX, card.padRight),
+  }
+}
+
+/**
  * 净化蒙版配置，同时保证形态与字段一致（切形态时不会残留上一个形态的字段）。
  *
  * 默认值的选取规则：形态与 fallback 相同就沿用 fallback —— 这一点很关键，
@@ -499,7 +534,7 @@ function sanitizeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
       color: color(m.color, card.color),
       alpha: num(m.alpha, card.alpha, 0, 1),
       radius: int(m.radius, card.radius, 0, 200),
-      pad: int(m.pad, card.pad, 0, 400),
+      ...sanitizeCardPad(m, card),
       blur: int(m.blur, card.blur, 0, 40),
       position,
     }
@@ -733,13 +768,14 @@ function sanitizeCoverSet(raw: unknown, keepPaths: boolean): CoverSet {
 /** 把蒙版编码为定长数组（用短码压缩枚举值） */
 function encodeMask(mask: MaskConfig): unknown[] {
   switch (mask.type) {
-    case 'card':
-      return [
+    case 'card': {
+      const head: unknown[] = [
         'c',
         mask.color,
         r2(mask.alpha),
         r0(mask.radius),
-        r0(mask.pad),
+        // 索引 4：左内边距（v8 是水平内边距，更早是单一 pad；解码时按轴回退）
+        r0(mask.padLeft),
         r0(mask.blur),
         enc(CARD_POS, mask.position, 's'),
         // v7 追加：自定义矩形（归一化比例），非 custom 位置时全为默认值
@@ -748,6 +784,15 @@ function encodeMask(mask: MaskConfig): unknown[] {
         r3(mask.cw ?? 0.8),
         r3(mask.ch ?? 0.8),
       ]
+      // 四边相等时省掉尾部三格：解码端按 11 项旧格式补回，分享码不必为默认值付费
+      const uniform =
+        mask.padRight === mask.padLeft &&
+        mask.padTop === mask.padLeft &&
+        mask.padBottom === mask.padLeft
+      if (uniform) return head
+      // v8 的 11 格改作右内边距，v10 追加 12 / 13 为上 / 下
+      return [...head, r0(mask.padRight), r0(mask.padTop), r0(mask.padBottom)]
+    }
     case 'veil':
       return ['v', mask.color, r2(mask.alpha), r2(mask.topBoost), r2(mask.bottomBoost)]
     default:
@@ -769,13 +814,20 @@ function decodeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
   if (!Array.isArray(raw) || raw.length === 0) return fallback
   const type = dec(MASK_TYPE, raw[0], fallback.type)
   if (type === 'card') {
+    // 四边内边距是逐版长出来的：v7 只有 index 4 的单一 pad，v8 起 4 = 水平、11 = 垂直，
+    // v10 起 4 / 11 / 12 / 13 = 左 / 右 / 上 / 下。按「有没有上边距那一格」区分两代格式，
+    // 不必把版本号一路传下来。
+    const splitted = raw.length > 12
     return sanitizeMask(
       {
         type: 'card',
         color: raw[1],
         alpha: raw[2],
         radius: raw[3],
-        pad: raw[4],
+        padLeft: raw[4],
+        padRight: splitted ? raw[11] : raw[4],
+        padTop: splitted ? raw[12] : (raw[11] ?? raw[4]),
+        padBottom: splitted ? raw[13] : (raw[11] ?? raw[4]),
         blur: raw[5],
         position: dec(CARD_POS, raw[6], 'stretchToFill'),
         // v7 尾部四格；旧码缺失时交给 sanitize 补默认
@@ -1054,6 +1106,9 @@ function configToArray(cfg: StyleConfig): unknown[] {
     enc(SIZE_UNIT, cfg.coverCanvas.unit, 'p'),
     enc(ORIENTATION, cfg.coverCanvas.orientation, 'p'),
     cfg.coverCanvas.followBody ? 1 : 0,
+
+    // ---- v9 追加：张数约束是否自动调整字号；旧码缺失时按 1（开启）处理 ----
+    cfg.constraint.autoFont ? 1 : 0,
   ]
 }
 
@@ -1159,10 +1214,14 @@ function decodeCoverCanvas(arr: unknown[]): Record<string, unknown> {
   }
 }
 
-/** v5 位置数组 → 配置对象（v4 + 封面画布） */
+/** v5 位置数组 → 配置对象（v4 + 封面画布 + v9 的自动字号开关） */
 function v5ArrayToConfig(arr: unknown[]): Record<string, unknown> {
+  const cfg = v4ArrayToConfig(arr)
+  const constraint = cfg.constraint as Record<string, unknown>
+  // 索引 44 是 v9 追加的；旧码没有这一格，按默认「自动调整」处理
+  constraint.autoFont = arr[44] !== 0
   return {
-    ...v4ArrayToConfig(arr),
+    ...cfg,
     coverCanvas: decodeCoverCanvas(arr),
   }
 }

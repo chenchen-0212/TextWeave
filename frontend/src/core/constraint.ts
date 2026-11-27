@@ -20,6 +20,11 @@ export interface ConstraintOptions {
   userFontSize: number
   /** 可读性下限 */
   minFontSize: number
+  /**
+   * 是否允许自动调整字号（默认 true）。
+   * 关闭时只校验张数、不改字号：调整内边距这类会改变可用区的参数时，字形保持不变。
+   */
+  autoFont?: boolean
 }
 
 export interface ConstraintOutcome<T> {
@@ -66,6 +71,25 @@ export function solvePageConstraint<T>(
       violated: false,
       tightenedSpacing: false,
       message: '',
+    }
+  }
+
+  // 关闭自动调整字号：照用户字号排，张数只做校验与提示
+  if (opts.autoFont === false) {
+    const r = run(userFontSize, 1)
+    const violated = r.totalPages > maxPages
+    return {
+      value: r.value,
+      totalPages: r.totalPages,
+      fontSize: userFontSize,
+      iterations,
+      violated,
+      tightenedSpacing: false,
+      message: violated
+        ? `已关闭自动调整字号：按 ${userFontSize}px 排出 ${r.totalPages} 张，超出上限 ${maxPages} 张。可调小字号或提高张数上限。`
+        : r.totalPages < minPages
+          ? `已关闭自动调整字号：按 ${userFontSize}px 排出 ${r.totalPages} 张，少于设定的最少 ${minPages} 张。`
+          : '',
     }
   }
 

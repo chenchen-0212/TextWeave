@@ -64,7 +64,12 @@ export function computeGeometry(cfg: StyleConfig, fontSize: number, spacingFacto
   const k = fontSize / base
 
   const padding = Math.max(MIN_PADDING, cfg.text.padding * k)
-  const maskPad = cfg.mask.type === 'card' ? Math.max(MIN_MASK_PAD, cfg.mask.pad * k) : 0
+  // 四边各自按比例缩放并保底，再按水平/垂直各自求和——可用区只关心两侧之和
+  const side = (v: number): number => Math.max(MIN_MASK_PAD, v * k)
+  const maskPadX =
+    cfg.mask.type === 'card' ? side(cfg.mask.padLeft) + side(cfg.mask.padRight) : 0
+  const maskPadY =
+    cfg.mask.type === 'card' ? side(cfg.mask.padTop) + side(cfg.mask.padBottom) : 0
 
   const W = cfg.canvas.width
   const H = cfg.canvas.height
@@ -74,8 +79,8 @@ export function computeGeometry(cfg: StyleConfig, fontSize: number, spacingFacto
 
   switch (cfg.mask.type) {
     case 'card':
-      availW = W - padding * 2 - maskPad * 2
-      availH = H - padding * 2 - maskPad * 2
+      availW = W - padding * 2 - maskPadX
+      availH = H - padding * 2 - maskPadY
       break
 
     case 'veil':
@@ -106,7 +111,7 @@ export function computeGeometry(cfg: StyleConfig, fontSize: number, spacingFacto
   availH = Math.max(lineHeight * 2, availH)
   availW = Math.max(fontSize * 2, availW)
 
-  return { fontSize, padding, maskPad, availW, availH, lineHeight, paragraphSpacing }
+  return { fontSize, padding, maskPadX, maskPadY, availW, availH, lineHeight, paragraphSpacing }
 }
 
 /** 把一组行区间合并成尽量大的、不超过单页可用高度的块。 */
@@ -246,11 +251,14 @@ export function layoutCoverTextBoxes(
   // 封面尺寸与正文解耦：这里取的是「封面画布」，不是正文画布
   const { width: W, height: H } = pageCanvasSize(cfg, 'cover')
   const mask: MaskConfig = item.useOwnMask ? item.mask : cfg.mask
-  const maskPad = mask.type === 'card' ? mask.pad : 0
-  const safe = cfg.text.padding + maskPad
+  const padTop = mask.type === 'card' ? mask.padTop : 0
+  const padBottom = mask.type === 'card' ? mask.padBottom : 0
 
-  // 自动版式的纵向锚点（归一化）
-  const autoY = item.layout === 'top' ? safe / H : item.layout === 'bottom' ? 1 - safe / H : 0.5
+  // 自动版式的纵向锚点（归一化）：靠上留上内边距，靠下留下内边距
+  const safeTop = cfg.text.padding + padTop
+  const safeBottom = cfg.text.padding + padBottom
+  const autoY =
+    item.layout === 'top' ? safeTop / H : item.layout === 'bottom' ? 1 - safeBottom / H : 0.5
 
   const boxes: CoverTextBox[] = []
 
@@ -435,6 +443,7 @@ export function buildLayout(text: string, cfg: StyleConfig, metrics: FontMetrics
       enable: cfg.constraint.enable,
       minPages: cfg.constraint.minPages,
       maxPages: cfg.constraint.maxPages,
+      autoFont: cfg.constraint.autoFont,
       userFontSize: cfg.text.fontSize,
       minFontSize: MIN_FONT_SIZE,
     },
@@ -495,7 +504,8 @@ function emptyDiagnostics(geo: Geometry, elapsedMs: number): Diagnostics {
     applied: {
       fontSize: geo.fontSize,
       padding: geo.padding,
-      maskPad: geo.maskPad,
+      maskPadX: geo.maskPadX,
+      maskPadY: geo.maskPadY,
       lineHeightRatio: 0,
       paragraphSpacingRatio: 0,
       tightenedSpacing: false,
@@ -536,7 +546,8 @@ function buildDiagnostics(
   const applied: AppliedParams = {
     fontSize: extra.fontSize,
     padding: geo.padding,
-    maskPad: geo.maskPad,
+    maskPadX: geo.maskPadX,
+    maskPadY: geo.maskPadY,
     lineHeightRatio: geo.fontSize > 0 ? geo.lineHeight / geo.fontSize : 0,
     paragraphSpacingRatio: geo.fontSize > 0 ? geo.paragraphSpacing / geo.fontSize : 0,
     tightenedSpacing: extra.tightenedSpacing,

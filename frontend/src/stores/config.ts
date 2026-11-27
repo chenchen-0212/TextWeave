@@ -33,6 +33,7 @@ import { countChars } from '../core/normalizer'
 import * as api from '../backend/api'
 import { base64ToBlob } from '../utils/bytes'
 import { sanitizeConfig } from '../utils/templateCodec'
+import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 import { joinDir, renderSubfolder } from '../utils/filename'
 import { notify as pushToast, type ToastKind } from '../utils/toast'
 import { ensureFontLoaded, waitForFonts } from '../utils/fontLoader'
@@ -72,7 +73,20 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 输入
 
+  /** 用户输入的原文：始终保留，优化结果不会覆盖它。 */
   const text = ref('')
+  /** 当前选中的素材风格；「原文」表示不优化。 */
+  const textStyle = ref(ORIGINAL_STYLE)
+  /** 各风格的优化正文与生成态；键固定，模板里可直接 v-model */
+  const styleTexts = reactive<Record<string, { text: string; loading: boolean }>>(
+    Object.fromEntries(TEXT_STYLES.map((s) => [s.name, { text: '', loading: false }])),
+  )
+  /** 真正参与排版、张数与导出的正文：选原文用原文，否则用该风格结果。 */
+  const activeText = computed(() => {
+    if (textStyle.value === ORIGINAL_STYLE) return text.value
+    // 生成中或结果为空时回退原文，避免预览与张数闪成空白
+    return styleTexts[textStyle.value]?.text || text.value
+  })
   const bgPath = ref('')
   const bgName = ref('')
   const bgInfo = ref<ImageInfo | null>(null)
@@ -164,7 +178,7 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 派生
 
-  const charCount = computed(() => countChars(text.value))
+  const charCount = computed(() => countChars(activeText.value))
   const totalPages = computed(() => pages.value.length)
   const current = computed<Page | null>(() => pages.value[currentPage.value] ?? null)
   const hasContent = computed(() => pages.value.length > 0)
@@ -286,7 +300,7 @@ export const useAppStore = defineStore('app', () => {
       const m = getMetrics()
       m.reset()
 
-      const out = buildLayout(text.value, cfg as StyleConfig, m)
+      const out = buildLayout(activeText.value, cfg as StyleConfig, m)
 
       pages.value = out.pages
       diag.value = out.diag
@@ -356,7 +370,7 @@ export const useAppStore = defineStore('app', () => {
     { deep: true },
   )
 
-  watch(text, () => {
+  watch(activeText, () => {
     scheduleRebuild()
   })
 
@@ -490,8 +504,7 @@ export const useAppStore = defineStore('app', () => {
   /** 通过拖拽导入文本。 */
   async function dropTextFile(path: string): Promise<void> {
     try {
-      const content = await api.readTextFile(path)
-      text.value = content
+      setSourceText(await api.readTextFile(path))
     } catch (e) {
       layoutMessage.value = e instanceof Error ? e.message : '读取文本文件失败'
     }
@@ -793,12 +806,25 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 文本
 
+  /** 换了一份原文：风格复位并丢弃旧优化结果，避免把上一份正文的素材导出。 */
+  function setSourceText(next: string): void {
+    text.value = next
+    textStyle.value = ORIGINAL_STYLE
+    for (const st of Object.values(styleTexts)) {
+      st.text = ''
+      st.loading = false
+    }
+  }
+
+  function clearText(): void {
+    setSourceText('')
+  }
+
   async function importTextFile(): Promise<void> {
     try {
       const path = await api.pickTextFile()
       if (!path) return
-      const content = await api.readTextFile(path)
-      text.value = content
+      setSourceText(await api.readTextFile(path))
     } catch (e) {
       layoutMessage.value = e instanceof Error ? e.message : '导入文本失败'
     }
@@ -930,7 +956,7 @@ export const useAppStore = defineStore('app', () => {
       exportError.value = '请先选择输出目录'
       return
     }
-    if (!text.value.trim()) {
+    if (!activeText.value.trim()) {
       exportError.value = '没有可导出的页面，请先输入文本'
       return
     }
@@ -961,7 +987,7 @@ export const useAppStore = defineStore('app', () => {
         variant.canvas.preset = 'custom'
         variant.canvas.width = size.width
         variant.canvas.height = size.height
-        const out = buildLayout(text.value, variant, m)
+        const out = buildLayout(activeText.value, variant, m)
         if (out.pages.length > 0) {
           jobs.push({ size, cfg: variant, pages: out.pages, geo: out.geometry })
         }
@@ -1378,7 +1404,8 @@ export const useAppStore = defineStore('app', () => {
       outDir,
       book: bookOverride ?? cfg.export.book,
       channel: cfg.channel.name,
-      text: text.value.slice(0, HISTORY_TEXT_LIMIT),
+      // 存的是这次真正导出的正文（可能是优化结果），恢复时才能复现
+      text: activeText.value.slice(0, HISTORY_TEXT_LIMIT),
       bgPath: bgPath.value,
       bgName: bgName.value,
       // 快照含封面图/字体路径：本机数据，复现时免去重选
@@ -1405,7 +1432,8 @@ export const useAppStore = defineStore('app', () => {
     const entry = exportHistory.value.find((h) => h.id === id)
     if (!entry) return
     if (entry.config) mergeConfig(JSON.parse(JSON.stringify(entry.config)))
-    text.value = entry.text
+    // 快照里已经是当时导出的正文，按原文恢复，避免被当前风格缓存劫持
+    setSourceText(entry.text)
     if (entry.bgPath) {
       await setBackground(entry.bgPath)
     } else {
@@ -1571,6 +1599,9 @@ export const useAppStore = defineStore('app', () => {
     cfg,
     // 输入
     text,
+    activeText,
+    textStyle,
+    styleTexts,
     bgPath,
     bgName,
     bgInfo,
@@ -1655,6 +1686,8 @@ export const useAppStore = defineStore('app', () => {
     setCoverBackground,
     clearCoverBackground,
     importTextFile,
+    clearText,
+    setSourceText,
     applyPreset,
     markCustomSize,
     switchMaskType,

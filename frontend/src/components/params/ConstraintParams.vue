@@ -25,6 +25,8 @@ const badge = computed(() => {
 const appliedNote = computed(() => {
   const a = diag.value?.applied
   if (!a || !cfg.constraint.enable) return ''
+  // 关闭自动调整字号后不存在「被求解器改过」这回事，旧 diag 也不能拿来误导
+  if (cfg.constraint.autoFont === false) return ''
   const parts: string[] = []
   if (Math.abs(a.fontSize - cfg.text.fontSize) >= 0.5) {
     parts.push(`字号 ${cfg.text.fontSize} → ${a.fontSize}px`)
@@ -44,6 +46,16 @@ const appliedNote = computed(() => {
     />
 
     <template v-if="cfg.constraint.enable">
+      <ParamField
+        label="自动调整字号"
+        type="check"
+        :modelValue="cfg.constraint.autoFont !== false"
+        @update:modelValue="(v) => (cfg.constraint.autoFont = Boolean(v))"
+      />
+      <div class="field-hint" style="margin-left: 0">
+        开启时按张数约束求解最大可用字号；关闭后始终用「文字」里设定的字号，
+        调整内边距或边距时字号不会跟着变，张数只作提示。
+      </div>
       <ParamField
         label="最少张数"
         :modelValue="cfg.constraint.minPages"

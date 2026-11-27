@@ -24,6 +24,8 @@ export function LoadAIConfig():Promise<string>;
 
 export function LoadConfig():Promise<string>;
 
+export function OptimizeText(arg1:string,arg2:aicover.OptimizeRequest):Promise<aicover.OptimizeResult>;
+
 export function PickAIConfigFile():Promise<string>;
 
 export function PickAIConfigSavePath():Promise<string>;

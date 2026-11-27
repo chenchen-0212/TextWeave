@@ -58,8 +58,6 @@ const DIRECTIONS = [
 function patch(key: string, value: unknown): void {
   ;(props.mask as unknown as Record<string, unknown>)[key] = value
 }
-
-const fillLabel = computed(() => (card.value?.position === 'stretchToFill' ? '卡片内边距' : '卡片内边距'))
 </script>
 
 <template>
@@ -107,13 +105,40 @@ const fillLabel = computed(() => (card.value?.position === 'stretchToFill' ? '�
         @update:modelValue="(v) => patch('radius', v)"
       />
       <ParamField
-        label="卡片内边距"
-        :modelValue="card.pad"
+        label="上内边距"
+        :modelValue="card.padTop"
         :min="0"
         :max="400"
         unit="px"
-        @update:modelValue="(v) => patch('pad', v)"
+        @update:modelValue="(v) => patch('padTop', Number(v))"
       />
+      <ParamField
+        label="下内边距"
+        :modelValue="card.padBottom"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padBottom', Number(v))"
+      />
+      <ParamField
+        label="左内边距"
+        :modelValue="card.padLeft"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padLeft', Number(v))"
+      />
+      <ParamField
+        label="右内边距"
+        :modelValue="card.padRight"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padRight', Number(v))"
+      />
+      <div class="field-hint" style="margin-left: 0">
+        四边独立：左右之和决定文字宽度，上下之和决定文字高度，文字起点按上 / 左内边距对齐。
+      </div>
       <ParamField
         label="毛玻璃"
         :modelValue="card.blur"

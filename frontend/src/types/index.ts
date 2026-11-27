@@ -103,8 +103,14 @@ export interface CardMask {
   color: string
   alpha: number
   radius: number
-  /** 卡片内边距，决定可用文字区大小 */
-  pad: number
+  /** 上内边距 */
+  padTop: number
+  /** 下内边距 */
+  padBottom: number
+  /** 左内边距 */
+  padLeft: number
+  /** 右内边距 */
+  padRight: number
   /** 卡片区域毛玻璃强度 */
   blur: number
   position: CardPosition
@@ -226,7 +232,7 @@ export type CoverTextAlign = 'left' | 'center' | 'right'
  * 文本级蒙版（挂在封面文本图层上）。
  *
  * 与正文/封面底衬的 `MaskConfig` **刻意分开定义**，原因有二：
- *  1. 底衬的 `CardMask.pad` 参与几何计算（getTextOrigin / getCardRegion / computeGeometry），
+ *  1. 底衬的 `CardMask.padTop / padBottom / padLeft / padRight` 参与几何计算（getTextOrigin / getCardRegion / computeGeometry），
  *     改它会波及正文排版；文本蒙版只影响自身面板，两者不能混用；
  *  2. 文本面板是「贴合文字块」的局部区域，没有 `position`（铺满/居中/靠上）对齐语义，
  *     也不支持毛玻璃（局部面板取背景做模糊收益低、成本高）。
@@ -351,6 +357,11 @@ export interface ConstraintConfig {
   enable: boolean
   minPages: number
   maxPages: number
+  /**
+   * 是否允许求解器按张数约束调整实际字号。
+   * 关闭后仍按张数校验并提示，但不会改动字号——调整内边距 / 边距时字号保持不动。
+   */
+  autoFont: boolean
 }
 
 // ------------------------------------------------------------------ 导出
@@ -582,7 +593,7 @@ export interface CoverTextBox {
   /** 叠放次序（render 用） */
   z: number
   /**
-   * 蒙版面板区域（逻辑坐标）：文字块按 mask.pad 外扩得到，
+   * 蒙版面板区域（逻辑坐标）：文字块按 mask.padX / padY 外扩得到，
    * 且**宽高不会超过封面画布**（内边距过大时按封面尺寸封顶）。
    * maskEnabled=false 或非 card 形态时退化为文字块本身（veil/gradient 覆盖整块）。
    */
@@ -626,7 +637,10 @@ export interface Diagnostics {
 export interface AppliedParams {
   fontSize: number
   padding: number
-  maskPad: number
+  /** 左右内边距之和 */
+  maskPadX: number
+  /** 上下内边距之和 */
+  maskPadY: number
   lineHeightRatio: number
   paragraphSpacingRatio: number
   /** 是否为了压张数而收紧了段间距 */
@@ -638,7 +652,10 @@ export interface AppliedParams {
 export interface Geometry {
   fontSize: number
   padding: number
-  maskPad: number
+  /** 左右内边距之和（已按字号比例缩放并各自保底） */
+  maskPadX: number
+  /** 上下内边距之和 */
+  maskPadY: number
   availW: number
   availH: number
   lineHeight: number
@@ -702,7 +719,10 @@ export function defaultMask(): MaskConfig {
     color: '#000000',
     alpha: 0.55,
     radius: 24,
-    pad: 48,
+    padTop: 48,
+    padBottom: 48,
+    padLeft: 48,
+    padRight: 48,
     blur: 0,
     position: 'stretchToFill',
   }
@@ -748,7 +768,10 @@ export function defaultCoverMask(): MaskConfig {
     color: '#000000',
     alpha: 0.65,
     radius: 24,
-    pad: 48,
+    padTop: 48,
+    padBottom: 48,
+    padLeft: 48,
+    padRight: 48,
     blur: 0,
     position: 'stretchToFill',
   }
@@ -926,6 +949,7 @@ export function defaultConfig(): StyleConfig {
       enable: true,
       minPages: 1,
       maxPages: 18,
+      autoFont: true,
     },
     export: {
       dir: '',
@@ -994,9 +1018,14 @@ export const SHARE_CODE_PREFIX = 'TW1-'
  *  v7 —— 封面文本可独立指定字体（family + 来源，v0.5.1）；卡片蒙版追加自定义矩形
  *        （position='custom' + 归一化 cx/cy/cw/ch）。两者都只追加在各自数组尾部，
  *        旧码解码时按缺省值补齐，外观不变。
+ *  v8 —— 底衬卡片蒙版的内边距同样拆为 padX（水平）/ padY（垂直）：数组第 5 格原本
+ *        的单一 pad 改作 padX，padY 追加到尾部；旧码缺失 padY 时按 padX 补齐。
+ *  v9 —— 张数约束新增 autoFont（是否自动调整字号），追加在数组最末；旧码缺省为开启。
+ *  v10 —— 底衬卡片内边距再拆成上 / 下 / 左 / 右四边：原 padX 格改存左、padY 格改存右，
+ *         上 / 下追加到尾部；旧码按「本边 → 本轴 → 单一 pad」的顺序回退。
  * 解码端必须保留旧版分支，否则老分享码会解出一堆错位的值。
  */
-export const SHARE_PAYLOAD_VERSION = 7
+export const SHARE_PAYLOAD_VERSION = 10
 
 /** 封面数量上限 */
 export const MAX_COVERS = 20

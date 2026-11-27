@@ -291,6 +291,37 @@ function testConstraint() {
     `fontSize=${out.fontSize} pages=${out.totalPages}`,
   )
   check('触底时给出 violated 标记', out.violated === true)
+
+  // autoFont=false：字号固定为用户值，张数只做校验
+  const locked = defaultConfig()
+  locked.text.fontSize = 96
+  locked.constraint = { enable: true, minPages: 1, maxPages: 1, autoFont: false }
+  const lockedOut = buildLayout(LONG_TEXT, locked, makeMetrics())
+
+  check(
+    '关闭自动调整字号后字号保持用户设定',
+    lockedOut.fontSize === 96 && lockedOut.totalPages > 1,
+    `fontSize=${lockedOut.fontSize} pages=${lockedOut.totalPages}`,
+  )
+  check(
+    '关闭自动调整字号后仍提示超出张数',
+    lockedOut.violated === true && lockedOut.message.includes('自动调整字号'),
+    lockedOut.message,
+  )
+
+  // 可用区变大（内边距变小）时，字号不会被求解器改小或改大
+  const before = defaultConfig()
+  before.constraint = { ...before.constraint, maxPages: 6, autoFont: false }
+  const after = defaultConfig()
+  after.constraint = { ...after.constraint, maxPages: 6, autoFont: false }
+  after.mask = { ...after.mask, padX: 120, padY: 120 }
+  const a = buildLayout(LONG_TEXT, before, makeMetrics())
+  const b = buildLayout(LONG_TEXT, after, makeMetrics())
+  check(
+    '关闭自动调整字号时改内边距不影响字号',
+    a.fontSize === b.fontSize && a.fontSize === before.text.fontSize,
+    `${a.fontSize} vs ${b.fontSize}`,
+  )
 }
 
 // ---------------------------------------------------------------- D 极端输入
@@ -666,7 +697,10 @@ function testCustomMask() {
     color: '#000000',
     alpha: 0.5,
     radius: 8,
-    pad: 48,
+    padTop: 48,
+    padBottom: 48,
+    padLeft: 48,
+    padRight: 48,
     blur: 0,
     position: 'custom',
     cx: 0.1,
@@ -692,7 +726,7 @@ function testCustomMask() {
   const b = layout.computeGeometry(withCustom, 48)
   check(
     '可用区不受自定义矩形影响',
-    a.availW === b.availW && a.availH === b.availH && a.maskPad === b.maskPad,
+    a.availW === b.availW && a.availH === b.availH && a.maskPadX === b.maskPadX && a.maskPadY === b.maskPadY,
     `${a.availW}x${a.availH} vs ${b.availW}x${b.availH}`,
   )
 
@@ -700,6 +734,24 @@ function testCustomMask() {
   const over = { ...custom, cx: 0.9, cw: 0.8 }
   const r2 = masks.getCardRegion({ ...cfg, mask: over }, over, b, 100)
   check('越界矩形被截断在画布内', r2.x + r2.w <= W + 0.01, `${r2.x}+${r2.w} / ${W}`)
+
+  // 四边内边距各自生效：左 / 上决定文字起点，左右之和与上下之和决定可用区
+  const asym = defaultConfig()
+  asym.mask = { ...asym.mask, padTop: 20, padBottom: 60, padLeft: 40, padRight: 10 }
+  const asymGeo = layout.computeGeometry(asym, asym.text.fontSize)
+  const origin = masks.getTextOrigin(asym, asym.mask, asymGeo)
+  check(
+    '文字起点分别取左 / 上内边距',
+    Math.abs(origin.x - (asym.text.padding + 40)) < 0.01 && Math.abs(origin.y - (asym.text.padding + 20)) < 0.01,
+    JSON.stringify(origin),
+  )
+  // 下 / 右边距各自保底 16：right 10 → 16，故左右之和为 56
+  check(
+    '可用区按左右 / 上下之和收缩',
+    Math.abs(asymGeo.availW - (asym.canvas.width - asym.text.padding * 2 - 56)) < 0.01 &&
+      Math.abs(asymGeo.availH - (asym.canvas.height - asym.text.padding * 2 - 80)) < 0.01,
+    `${asymGeo.availW}x${asymGeo.availH}`,
+  )
 }
 
 // ---------------------------------------------------------------- 主流程

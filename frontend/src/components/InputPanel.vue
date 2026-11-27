@@ -11,6 +11,7 @@ import { computed } from 'vue'
 import { useAppStore } from '../stores/config'
 import { useAIStore } from '../stores/ai'
 import { formatBytes } from '../utils/bytes'
+import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 
 const store = useAppStore()
 const ai = useAIStore()
@@ -88,10 +89,22 @@ const pageHint = computed(() => {
           v-if="store.text"
           class="btn sm ghost"
           type="button"
-          @click="store.text = ''"
+          @click="store.clearText()"
         >
           清空
         </button>
+      </div>
+
+      <div class="style-row">
+        <label for="text-style">素材风格</label>
+        <select
+          id="text-style"
+          v-model="store.textStyle"
+          @change="ai.optimizeText(store.textStyle)"
+        >
+          <option :value="ORIGINAL_STYLE">原文</option>
+          <option v-for="s in TEXT_STYLES" :key="s.name" :value="s.name">{{ s.name }}</option>
+        </select>
       </div>
 
       <div class="text-area-wrap">
@@ -109,6 +122,33 @@ const pageHint = computed(() => {
         ></textarea>
       </div>
 
+      <div v-if="store.textStyle !== ORIGINAL_STYLE" class="style-block">
+        <div class="style-head">
+          <span class="style-name">{{ store.textStyle }}</span>
+          <span class="grow" />
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="store.styleTexts[store.textStyle].loading"
+            title="用原文重新生成这份素材"
+            @click="ai.optimizeText(store.textStyle, true)"
+          >
+            {{ store.styleTexts[store.textStyle].loading ? '生成中…' : '重新生成' }}
+          </button>
+        </div>
+        <textarea
+          v-model="store.styleTexts[store.textStyle].text"
+          class="content-input style-content"
+          :disabled="store.styleTexts[store.textStyle].loading"
+          :placeholder="
+            store.styleTexts[store.textStyle].loading
+              ? '正在生成…'
+              : '选择风格后自动生成素材正文'
+          "
+          spellcheck="false"
+        ></textarea>
+      </div>
+
       <div class="input-stats">
         <span>{{ store.charCount }} 字</span>
         <span>·</span>
@@ -117,3 +157,42 @@ const pageHint = computed(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.style-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.style-row label {
+  white-space: nowrap;
+}
+
+.style-row select {
+  flex: 1;
+}
+
+.style-block {
+  margin-top: 8px;
+}
+
+.style-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.style-name {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+textarea.style-content {
+  min-height: 140px;
+}
+</style>

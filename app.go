@@ -23,7 +23,7 @@ import (
 )
 
 // Version 应用版本号，随构建可注入。
-var Version = "0.6.1"
+var Version = "0.6.2"
 
 // App 是暴露给前端的绑定对象。
 //
@@ -184,6 +184,14 @@ func (a *App) GenerateCover(jobID string, req aicover.Request) (*aicover.Result,
 
 // CancelCover 取消进行中的生成；任务已结束时无副作用。
 func (a *App) CancelCover(jobID string) { aicover.Cancel(jobID) }
+
+// OptimizeText 用文本优化模型把原文改写成某种风格素材，只返回正文。
+// jobID 用风格名：重新生成会取消同风格上一次未完成的请求，避免旧结果回写。
+func (a *App) OptimizeText(jobID string, req aicover.OptimizeRequest) (*aicover.OptimizeResult, error) {
+	ctx, finish := aicover.Start(a.ctx, jobID)
+	defer finish()
+	return aicover.RunOptimize(ctx, req)
+}
 
 // PickAIConfigFile 选择要导入的 AI 配置文件（.json）。用户取消时返回空字符串。
 func (a *App) PickAIConfigFile() (string, error) { return picker.JSONFile(a.ctx) }

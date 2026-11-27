@@ -38,6 +38,10 @@ export function LoadConfig() {
   return window['go']['main']['App']['LoadConfig']();
 }
 
+export function OptimizeText(arg1, arg2) {
+  return window['go']['main']['App']['OptimizeText'](arg1, arg2);
+}
+
 export function PickAIConfigFile() {
   return window['go']['main']['App']['PickAIConfigFile']();
 }

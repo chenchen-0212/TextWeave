@@ -1,5 +1,31 @@
 export namespace aicover {
 	
+	export class OptimizeRequest {
+	    article: string;
+	    prompt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OptimizeRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.article = source["article"];
+	        this.prompt = source["prompt"];
+	    }
+	}
+	export class OptimizeResult {
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OptimizeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	    }
+	}
 	export class Request {
 	    article: string;
 	    coverId: string;

@@ -193,7 +193,7 @@ function testMaskRoundTrip() {
     {
       type: 'card',
       mutate: (c) => {
-        c.mask = { type: 'card', color: '#1A2B3C', alpha: 0.62, radius: 32, pad: 56, blur: 12, position: 'center' }
+        c.mask = { type: 'card', color: '#1A2B3C', alpha: 0.62, radius: 32, padTop: 32, padBottom: 40, padLeft: 56, padRight: 48, blur: 12, position: 'center' }
       },
     },
     {
@@ -205,7 +205,10 @@ function testMaskRoundTrip() {
           color: '#000000',
           alpha: 0.5,
           radius: 8,
-          pad: 48,
+          padTop: 48,
+          padBottom: 48,
+          padLeft: 48,
+          padRight: 48,
           blur: 0,
           position: 'custom',
           cx: 0.06,
@@ -324,7 +327,10 @@ function makeCover(overrides) {
       color: '#000000',
       alpha: 0.65,
       radius: 24,
-      pad: 48,
+      padTop: 48,
+      padBottom: 48,
+      padLeft: 48,
+      padRight: 48,
       blur: 0,
       position: 'stretchToFill',
     },
@@ -586,6 +592,11 @@ function testLegacyObjectMigration() {
   check('旧字号被迁移到元素', item.texts[0].fontSize === 100, String(item.texts[0].fontSize))
   check('独立蒙版被迁移', item.useOwnMask === true)
   check('蒙版字段被迁移', item.mask.color === '#112233' && item.mask.radius === 30, JSON.stringify(item.mask))
+  check(
+    '旧单一 pad 迁移为四边相等',
+    item.mask.padTop === 40 && item.mask.padBottom === 40 && item.mask.padLeft === 40 && item.mask.padRight === 40,
+    JSON.stringify(item.mask),
+  )
   check('背景配置补上默认值', item.background.useOwn === false && item.background.scale === 1)
 }
 
@@ -812,6 +823,31 @@ function testSanitize() {
   check('蒙版透明度被夹到 1', clean.mask.alpha === 1, String(clean.mask.alpha))
   check('圆角不为负', clean.mask.radius === 0, String(clean.mask.radius))
   check('卡片位置回退铺满', clean.mask.position === 'stretchToFill', clean.mask.position)
+  // 旧版单一 pad 迁移到四边，并同样夹到 400
+  check(
+    '旧 pad 迁移为四边相等（夹到 400）',
+    clean.mask.padTop === 400 &&
+      clean.mask.padBottom === 400 &&
+      clean.mask.padLeft === 400 &&
+      clean.mask.padRight === 400,
+    JSON.stringify(clean.mask),
+  )
+
+  // v8 的「水平 / 垂直」按轴迁移到左右 / 上下
+  const axis = sanitizeConfig({ mask: { type: 'card', padX: 30, padY: 50 } }).mask
+  check(
+    '水平/垂直内边距按轴迁移',
+    axis.padLeft === 30 && axis.padRight === 30 && axis.padTop === 50 && axis.padBottom === 50,
+    JSON.stringify(axis),
+  )
+
+  // 只给一侧时，同轴另一侧跟随，另一轴保持默认
+  const onlyLeft = sanitizeConfig({ mask: { type: 'card', padLeft: 20 } }).mask
+  check(
+    '只给左边距时右边距跟随、上下保持默认',
+    onlyLeft.padLeft === 20 && onlyLeft.padRight === 20 && onlyLeft.padTop === 48 && onlyLeft.padBottom === 48,
+    JSON.stringify(onlyLeft),
+  )
 
   check('字号被夹到 200', clean.text.fontSize === 200, String(clean.text.fontSize))
   check('非法字重回退 400', clean.text.fontWeight === 400, String(clean.text.fontWeight))
@@ -1118,23 +1154,40 @@ function testCoverTextElements() {
   v5TextElem.push(0)                                      // z
   const v5Cover = v5Raw[2][35][0].slice()
   v5Cover[1] = [v5TextElem]
-  const v5Arr = [5, v5Raw[1], v5Raw[2].slice()]
+  // 截到 44 格：v5 的数组长度，最末的 v9 追加格不存在
+  const v5Arr = [5, v5Raw[1], v5Raw[2].slice(0, 44)]
   v5Arr[2][35] = [v5Cover]
   const v5Code = 'TW1-' + Buffer.from(JSON.stringify([v5Arr[0], v5Arr[1], v5Arr[2]]))
     .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   let v5Mask = null
+  let v5Cfg = null
   let v5Err = ''
   try {
-    v5Mask = decodeSharePayload(v5Code).config.cover.items[0].texts[0].mask
+    const decodedV5 = decodeSharePayload(v5Code)
+    v5Mask = decodedV5.config.cover.items[0].texts[0].mask
+    v5Cfg = decodedV5.config
   } catch (e) {
     v5Err = e.message
   }
   check('v5 旧码蒙版可解码', v5Mask !== null, v5Err)
   if (v5Mask) {
-    // v5 旧码的单一 pad（index 4 = 36）应迁移成相等的 padX / padY
+    // v5 旧码的单一 pad（index 4 = 36）应迁移成相等的 padX / padY（文本蒙版仍是两轴）
     check('v5 旧码 pad 迁移为 padX=padY', v5Mask.padX === 36 && v5Mask.padY === 36, `${v5Mask.padX}/${v5Mask.padY}`)
     check('v5 旧码其他参数同步迁移', v5Mask.radius === 18 && v5Mask.alpha === 0.5, JSON.stringify(v5Mask))
   }
+  // v9 追加在数组最末，旧码没有这一格 → 视为开启
+  check('v5 旧码自动调整字号默认为开启', v5Cfg?.constraint.autoFont === true, String(v5Cfg?.constraint.autoFont))
+
+  // v9：关闭自动调整字号后随分享码往返
+  const lockedCfg = makeConfig((c) => {
+    c.constraint = { ...c.constraint, autoFont: false }
+  })
+  const lockedDecoded = decodeSharePayload(encodeShareCode(lockedCfg, 'autoFont')).config
+  check(
+    '自动调整字号关闭状态往返',
+    lockedDecoded.constraint.autoFont === false,
+    String(lockedDecoded.constraint.autoFont),
+  )
 
   // 元素 id 是本地标识，不参与传输
   const code = encodeShareCode(cfg, 'id 脱敏')

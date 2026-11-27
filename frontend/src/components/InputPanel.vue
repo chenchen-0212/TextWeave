@@ -7,14 +7,38 @@
  * 这里的 @dragover.prevent 只用于阻止浏览器直接把文件当页面打开。
  */
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAppStore } from '../stores/config'
 import { useAIStore } from '../stores/ai'
 import { formatBytes } from '../utils/bytes'
+import { OUTPUT_FORMS, type OutputForm } from '../types'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
+import ForumEditorDialog from './ForumEditorDialog.vue'
 
 const store = useAppStore()
 const ai = useAIStore()
+
+const editorOpen = ref(false)
+
+/** 形式或风格变化时按当前组合取素材：图文走文本优化，论坛走帖子生成。 */
+function onDimensionChange(): void {
+  if (store.outputForm === 'forum') void ai.generateForum(store.textStyle)
+  else void ai.optimizeText(store.textStyle)
+}
+
+function onFormChange(e: Event): void {
+  store.outputForm = (e.target as HTMLSelectElement).value as OutputForm
+  onDimensionChange()
+}
+
+function onStyleChange(e: Event): void {
+  store.textStyle = (e.target as HTMLSelectElement).value
+  onDimensionChange()
+}
+
+function openEditor(): void {
+  if (store.forumMaterial) editorOpen.value = true
+}
 
 const bgMeta = computed(() => {
   const info = store.bgInfo
@@ -23,6 +47,9 @@ const bgMeta = computed(() => {
 })
 
 const pageHint = computed(() => {
+  if (store.outputForm === 'forum' && !store.forumMaterial) {
+    return store.forumLoading[store.textStyle] ? '正在生成论坛素材…' : '论坛素材未生成'
+  }
   if (store.charCount === 0) return '输入文本后自动计算张数'
   if (store.rebuilding) return '正在排版…'
   if (!store.hasContent) return '尚未生成有效页面'
@@ -35,8 +62,8 @@ const pageHint = computed(() => {
 
 <template>
   <div class="pane-scroll">
-    <!-- 背景图 -->
-    <div class="input-block">
+    <!-- 背景图：论坛帖子体是白底知乎页，不提供背景设置 -->
+    <div v-if="store.outputForm === 'text'" class="input-block">
       <div class="input-block-title">
         <span>背景图</span>
         <span v-if="store.bgName" class="grow" />
@@ -96,12 +123,15 @@ const pageHint = computed(() => {
       </div>
 
       <div class="style-row">
+        <label for="output-form">输出形式</label>
+        <select id="output-form" :value="store.outputForm" @change="onFormChange">
+          <option v-for="f in OUTPUT_FORMS" :key="f.value" :value="f.value">{{ f.label }}</option>
+        </select>
+      </div>
+
+      <div class="style-row">
         <label for="text-style">素材风格</label>
-        <select
-          id="text-style"
-          v-model="store.textStyle"
-          @change="ai.optimizeText(store.textStyle)"
-        >
+        <select id="text-style" :value="store.textStyle" @change="onStyleChange">
           <option :value="ORIGINAL_STYLE">原文</option>
           <option v-for="s in TEXT_STYLES" :key="s.name" :value="s.name">{{ s.name }}</option>
         </select>
@@ -122,7 +152,10 @@ const pageHint = computed(() => {
         ></textarea>
       </div>
 
-      <div v-if="store.textStyle !== ORIGINAL_STYLE" class="style-block">
+      <div
+        v-if="store.outputForm === 'text' && store.textStyle !== ORIGINAL_STYLE"
+        class="style-block"
+      >
         <div class="style-head">
           <span class="style-name">{{ store.textStyle }}</span>
           <span class="grow" />
@@ -149,6 +182,50 @@ const pageHint = computed(() => {
         ></textarea>
       </div>
 
+      <div v-else-if="store.outputForm === 'forum'" class="style-block">
+        <div class="style-head">
+          <span class="style-name">论坛帖子 · {{ store.textStyle }}</span>
+          <span class="grow" />
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="!store.forumMaterial"
+            @click="openEditor"
+          >
+            编辑内容
+          </button>
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="store.forumLoading[store.textStyle]"
+            title="用原文重新生成这份论坛素材"
+            @click="ai.generateForum(store.textStyle, true)"
+          >
+            {{ store.forumLoading[store.textStyle] ? '生成中…' : '重新生成' }}
+          </button>
+        </div>
+
+        <div class="forum-summary">
+          <template v-if="store.forumMaterial">
+            <div class="forum-title">{{ store.forumMaterial.title }}</div>
+            <div class="forum-meta">
+              {{
+                store.forumMaterial.comments.length > 0
+                  ? `${store.forumMaterial.comments.length} 条书评`
+                  : '尚未生成书评'
+              }}
+            </div>
+          </template>
+          <div v-else class="forum-meta">
+            {{
+              store.forumLoading[store.textStyle]
+                ? '正在生成论坛素材…'
+                : '选择风格后自动生成论坛素材'
+            }}
+          </div>
+        </div>
+      </div>
+
       <div class="input-stats">
         <span>{{ store.charCount }} 字</span>
         <span>·</span>
@@ -156,6 +233,8 @@ const pageHint = computed(() => {
       </div>
     </div>
   </div>
+
+  <ForumEditorDialog v-if="editorOpen" :style-name="store.textStyle" @close="editorOpen = false" />
 </template>
 
 <style scoped>
@@ -194,5 +273,30 @@ const pageHint = computed(() => {
 
 textarea.style-content {
   min-height: 140px;
+}
+
+.forum-summary {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-alt);
+}
+
+.forum-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  display: -webkit-box;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.forum-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-3);
 }
 </style>

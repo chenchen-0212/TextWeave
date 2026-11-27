@@ -6,7 +6,7 @@
 #
 # 前置条件：
 #   1. Xcode Command Line Tools：xcode-select --install
-#   2. Go 1.21+ 与 Node 18+
+#   2. Go 1.25+ 与 Node 18+
 #   3. Wails CLI：go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
 #
 # 可选（用于正式分发）：
@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-VERSION="${VERSION:-0.5.1}"
+VERSION="${VERSION:-0.7.0}"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 

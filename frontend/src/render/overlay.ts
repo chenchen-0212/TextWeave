@@ -1,4 +1,4 @@
-import type { OverlayItem, StyleConfig } from '../types'
+import type { OverlayItem, Page, StyleConfig } from '../types'
 import type { BackgroundSource } from './CanvasRenderer'
 
 /**
@@ -120,7 +120,7 @@ function drawImageItem(
 export function drawOverlays(
   ctx: CanvasRenderingContext2D,
   cfg: StyleConfig,
-  pageKind: 'cover' | 'content',
+  pageKind: Page['kind'],
   overlayImages?: Map<string, BackgroundSource>,
   measureText?: (text: string) => number,
 ): void {

@@ -514,7 +514,7 @@ function emptyDiagnostics(geo: Geometry, elapsedMs: number): Diagnostics {
   }
 }
 
-function buildDiagnostics(
+export function buildDiagnostics(
   pages: Page[],
   geo: Geometry,
   extra: {

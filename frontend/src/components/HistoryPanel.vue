@@ -1,10 +1,12 @@
 <script setup lang="ts">
-/** 历史记录：导出成功后自动存快照，一键复现当时的全部配置与内容。 */
+/** 历史记录：按原文合并图文/帖子快照，一条记录里分别复现。 */
 
 import { useAppStore } from '../stores/config'
 
 const store = useAppStore()
 const emit = defineEmits<{ restored: [] }>()
+
+type HistEntry = (typeof store.exportHistory)[number]
 
 /** 复现后关闭弹窗，让用户直接看到工作区 */
 async function restore(id: string): Promise<void> {
@@ -18,41 +20,96 @@ function formatTime(ts: number): string {
   return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-function title(entry: { book: string; channel: string; text: string }): string {
-  if (entry.book) return entry.book
-  if (entry.channel) return entry.channel
-  const head = entry.text.trim().slice(0, 14)
-  return head ? `${head}…` : '（无书名）'
+function formOf(entry: HistEntry): 'text' | 'forum' {
+  return entry.form === 'forum' ? 'forum' : 'text'
+}
+
+/** 同一分组里每种形式只展示最新一次快照 */
+function latestOf(entries: HistEntry[], form: 'text' | 'forum'): HistEntry | null {
+  return entries.find((e) => formOf(e) === form) ?? null
+}
+
+function groupTitle(entries: HistEntry[]): string {
+  const forum = latestOf(entries, 'forum')
+  if (forum?.forum?.title) return forum.forum.title
+  const text = latestOf(entries, 'text')
+  if (text?.book) return text.book
+  if (text?.channel) return text.channel
+  const src = (entries[0]?.sourceText || entries[0]?.text || '').trim()
+  return src ? `${src.slice(0, 14)}…` : '（无书名）'
+}
+
+function groupMeta(entries: HistEntry[]): string {
+  const ts = Math.max(...entries.map((e) => e.ts))
+  const work = entries.find((e) => e.book.trim())?.book.trim() ?? ''
+  // 同名作品可能对应不同原文：显示短哈希，便于区分同名记录
+  const hash = entries[0]?.sourceHash?.slice(0, 6) ?? ''
+  return `${work ? `${work} · ` : ''}${hash ? `#${hash} · ` : ''}${formatTime(ts)} · ${
+    entries.length
+  } 次快照`
+}
+
+function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; meta: string }> {
+  const out: Array<{ entry: HistEntry; label: string; meta: string }> = []
+  const text = latestOf(entries, 'text')
+  if (text) {
+    out.push({
+      entry: text,
+      label: '图文',
+      meta: `${text.pages} 张${text.sizeLabel ? ` · ${text.sizeLabel}` : ''}${
+        text.channel ? ` · ${text.channel}` : ''
+      } · ${formatTime(text.ts)}`,
+    })
+  }
+  const forum = latestOf(entries, 'forum')
+  if (forum) {
+    out.push({
+      entry: forum,
+      label: `帖子${forum.style ? ` · ${forum.style}` : ''}`,
+      meta: `${forum.forum?.comments.length ?? 0} 条书评 · ${formatTime(forum.ts)}`,
+    })
+  }
+  return out
+}
+
+function removeGroup(entries: HistEntry[]): void {
+  store.removeHistoryGroup(entries.map((e) => e.id))
 }
 </script>
 
 <template>
   <div>
     <div class="field-hint" style="margin-left: 0">
-      每次导出成功后自动存档：文本、背景图、全部参数与渠道设置。换壳追投、复现爆款配置时一键恢复，无需重建。
+      历史按「作品名 + 原文全文哈希」分组：同一部作品的图文与帖子合并在一条记录里，分别复现。
+      作品名在右侧导出设置的「作品名 / 书名标签」里填写。
     </div>
 
-    <div v-if="store.exportHistory.length === 0" class="field-hint" style="margin-left: 0">
-      暂无历史记录，完成一次导出后会出现在这里。
+    <div v-if="store.historyGroups.length === 0" class="field-hint" style="margin-left: 0">
+      暂无历史记录，完成一次导出或生成帖子后会出现在这里。
     </div>
 
-    <div v-for="entry in store.exportHistory" :key="entry.id" class="his-item">
+    <div v-for="group in store.historyGroups" :key="group.key" class="his-item">
       <div class="row between" style="gap: 6px">
-        <span class="his-title" :title="entry.outDir">{{ title(entry) }}</span>
-        <button class="btn sm primary" type="button" @click="restore(entry.id)">
-          复现
-        </button>
-        <button class="btn sm ghost" type="button" @click="store.removeHistory(entry.id)">删</button>
+        <span class="his-title" :title="group.entries[0]?.outDir">
+          {{ groupTitle(group.entries) }}
+        </span>
+        <button class="btn sm ghost" type="button" @click="removeGroup(group.entries)">删</button>
       </div>
-      <div class="his-meta">
-        {{ formatTime(entry.ts) }} · {{ entry.pages }} 张
-        <span v-if="entry.sizeLabel"> · {{ entry.sizeLabel }}</span>
-        <span v-if="entry.channel"> · {{ entry.channel }}</span>
+      <div class="his-meta">{{ groupMeta(group.entries) }}</div>
+
+      <div class="mode-list">
+        <div v-for="mode in modes(group.entries)" :key="mode.entry.id" class="mode-row">
+          <span class="mode-name">{{ mode.label }}</span>
+          <span class="mode-meta" :title="mode.meta">{{ mode.meta }}</span>
+          <button class="btn sm primary" type="button" @click="restore(mode.entry.id)">
+            复现
+          </button>
+        </div>
       </div>
     </div>
 
     <button
-      v-if="store.exportHistory.length > 0"
+      v-if="store.historyGroups.length > 0"
       class="btn sm ghost mt8"
       type="button"
       @click="store.clearHistory()"
@@ -81,6 +138,39 @@ function title(entry: { book: string; channel: string; text: string }): string {
 
 .his-meta {
   margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--text-3, #8a8f99);
+}
+
+.mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--panel-alt);
+}
+
+.mode-name {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mode-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10.5px;
   color: var(--text-3, #8a8f99);
 }

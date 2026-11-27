@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
-import type { StyleConfig } from '../types'
+import type { ForumMaterial, OutputForm, StyleConfig } from '../types'
 import { useAppStore } from './config'
 import { notify } from '../utils/toast'
+import { normalizeForumMaterial } from '../utils/forumMaterial'
+import { ORIGINAL_STYLE } from '../utils/textStyle'
 
 /**
  * 批处理任务队列（对应建议项 N-01）。
@@ -38,6 +40,11 @@ export interface QueueTask {
   enabled: boolean
   /** 该任务自己的样式快照；缺失时（旧数据）复现时继承当前样式 */
   config?: StyleConfig
+  /** 输出形式与素材风格；旧任务缺失时按图文 + 原文处理 */
+  form?: OutputForm
+  style?: string
+  /** 论坛材料快照（仅 form==='forum'） */
+  forum?: ForumMaterial
   /** 运行期状态，不持久化 */
   status?: QueueTaskStatus
   /** 运行期结果消息 */
@@ -50,6 +57,10 @@ function makeTaskId(): string {
 
 function cloneConfig(cfg: StyleConfig): StyleConfig {
   return JSON.parse(JSON.stringify(cfg)) as StyleConfig
+}
+
+function cloneForum(m: ForumMaterial | null | undefined): ForumMaterial | undefined {
+  return m ? (JSON.parse(JSON.stringify(m)) as ForumMaterial) : undefined
 }
 
 function loadTasks(): QueueTask[] {
@@ -70,6 +81,10 @@ function loadTasks(): QueueTask[] {
         enabled: it.enabled !== false,
         // 样式只做粗筛，真正的合法性由 mergeConfig 的 sanitizeConfig 兜底
         config: cfg && typeof cfg === 'object' ? (cfg as StyleConfig) : undefined,
+        form: it.form === 'forum' && normalizeForumMaterial(it.forum) ? 'forum' : 'text',
+        style: typeof it.style === 'string' ? it.style : ORIGINAL_STYLE,
+        forum:
+          it.form === 'forum' ? (normalizeForumMaterial(it.forum) ?? undefined) : undefined,
       }
     })
   } catch {
@@ -107,6 +122,9 @@ export const useQueueStore = defineStore('queue', () => {
         bgName: t.bgName,
         enabled: t.enabled,
         config: t.config,
+        form: t.form ?? 'text',
+        style: t.style ?? ORIGINAL_STYLE,
+        forum: t.forum,
       }))
       localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(slim))
     } catch {
@@ -130,13 +148,23 @@ export const useQueueStore = defineStore('queue', () => {
    * 这样切换任务不会丢改动，导出时也用的是各自任务自己的样式。
    */
   watch(
-    [() => app.activeText, () => app.cfg],
+    [
+      () => app.activeText,
+      () => app.text,
+      () => app.outputForm,
+      () => app.textStyle,
+      () => app.forumMaterial,
+      () => app.cfg,
+    ],
     () => {
       if (loading || !activeTaskId.value) return
       const t = tasks.value.find((it) => it.id === activeTaskId.value)
       if (!t) return
-      // 存的是当前真正参与排版的正文（可能是素材优化结果）
-      t.text = app.activeText.slice(0, MAX_TASK_TEXT)
+      // 论坛存原文 + 材料；图文存当前生效正文（可能是素材优化结果）
+      t.form = app.outputForm
+      t.style = app.textStyle
+      t.text = (app.outputForm === 'forum' ? app.text : app.activeText).slice(0, MAX_TASK_TEXT)
+      t.forum = app.outputForm === 'forum' ? cloneForum(app.forumMaterial) : undefined
       t.config = cloneConfig(app.cfg)
     },
     { deep: true },
@@ -164,6 +192,10 @@ export const useQueueStore = defineStore('queue', () => {
       enabled: partial?.enabled ?? true,
       // 新任务继承当前样式快照：之后各任务可以各自改，互不影响
       config: partial?.config ? cloneConfig(partial.config) : cloneConfig(app.cfg),
+      // 外部 agent 只给正文时保持图文语义；捕获当前工作区时由调用方显式传 form
+      form: partial?.form ?? 'text',
+      style: partial?.style ?? ORIGINAL_STYLE,
+      forum: cloneForum(partial?.forum),
     }
     tasks.value.push(task)
     lastError.value = ''
@@ -177,7 +209,16 @@ export const useQueueStore = defineStore('queue', () => {
       lastError.value = '当前没有可捕获的内容，请先输入文本'
       return null
     }
-    return addTask({ name, text: app.activeText, bgPath: app.bgPath, bgName: app.bgName })
+    const form = app.outputForm
+    return addTask({
+      name,
+      text: form === 'forum' ? app.text : app.activeText,
+      form,
+      style: app.textStyle,
+      forum: form === 'forum' ? cloneForum(app.forumMaterial) : undefined,
+      bgPath: app.bgPath,
+      bgName: app.bgName,
+    })
   }
 
   /**
@@ -200,6 +241,11 @@ export const useQueueStore = defineStore('queue', () => {
       app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>)
       // 任务里已是快照正文：按原文载入并复位风格，避免被当前风格缓存顶掉
       app.setSourceText(task.text)
+      app.outputForm = task.form ?? 'text'
+      app.textStyle = task.style ?? ORIGINAL_STYLE
+      if (app.outputForm === 'forum' && task.forum) {
+        app.setForumResult(app.textStyle, cloneForum(task.forum) as ForumMaterial)
+      }
       activeTaskId.value = id
       lastError.value = ''
       // 换背景图是异步的，期间用户可能又点了别的任务
@@ -296,6 +342,11 @@ export const useQueueStore = defineStore('queue', () => {
             app.cfg.export.dir = outDir
           }
           app.setSourceText(task.text)
+          app.outputForm = task.form ?? 'text'
+          app.textStyle = task.style ?? ORIGINAL_STYLE
+          if (app.outputForm === 'forum' && task.forum) {
+            app.setForumResult(app.textStyle, cloneForum(task.forum) as ForumMaterial)
+          }
         } finally {
           loading = false
         }
@@ -310,7 +361,7 @@ export const useQueueStore = defineStore('queue', () => {
 
         if (app.pages.length === 0) {
           task.status = 'failed'
-          task.message = '没有可导出的页面（文本为空）'
+          task.message = '没有可导出的页面（文本或论坛素材为空）'
           failCount++
           continue
         }

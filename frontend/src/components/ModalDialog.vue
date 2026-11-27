@@ -26,6 +26,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <div class="modal-body">
           <slot />
         </div>
+        <div v-if="$slots.footer" class="modal-footer">
+          <slot name="footer" />
+        </div>
       </div>
     </div>
   </Teleport>
@@ -78,5 +81,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   min-height: 0;
   overflow-y: auto;
   padding: 12px 14px 16px;
+}
+
+.modal-footer {
+  flex: none;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
 }
 </style>

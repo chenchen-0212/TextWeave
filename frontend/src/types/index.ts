@@ -535,6 +535,123 @@ export interface StyleConfig {
   channel: ChannelConfig
   /** 引导元素图层（N-03） */
   overlay: OverlayConfig
+  /** 论坛形式的版式配置 */
+  forum: ForumConfig
+}
+
+// ------------------------------------------------------------------ 输出形式
+
+/**
+ * 输出的版式类型。
+ *
+ * text 是原有的图文卡片；forum 是论坛帖子体（本期唯一新增的形式）。
+ * 聊天记录体 / 朋友圈动态体后续追加，各自的材料结构不共用。
+ */
+export type OutputForm = 'text' | 'forum'
+
+export const OUTPUT_FORMS: ReadonlyArray<{ value: OutputForm; label: string }> = [
+  { value: 'text', label: '图文' },
+  { value: 'forum', label: '论坛帖子' },
+]
+
+/** 一条读者书评：昵称 + 正文，不是回复楼主。 */
+export interface ForumComment {
+  author: string
+  content: string
+}
+
+/** 论坛页主题：浅色 / 暗色 */
+export type ForumTheme = 'light' | 'dark'
+
+/** 论坛正文区四周留白（不影响顶部页面标签） */
+export interface ForumPadding {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+/** 论坛形式的版式配置 */
+export interface ForumConfig {
+  padding: ForumPadding
+  /** 正文文字颜色；空串表示跟随浅色/暗色主题 */
+  textColor: string
+}
+
+/** 论坛正文背景图：参数与图文的正文背景一致，图片路径随材料走 */
+export interface ForumBackground extends BackgroundConfig {
+  path: string
+  name: string
+}
+
+export function defaultForumPadding(): ForumPadding {
+  return { top: 96, right: 96, bottom: 96, left: 96 }
+}
+
+export function defaultForumBackground(): ForumBackground {
+  return {
+    path: '',
+    name: '',
+    fillMode: 'cover',
+    brightness: 1,
+    contrast: 1,
+    saturate: 1,
+    blur: 0,
+    vignette: 0,
+    offsetX: 0,
+    offsetY: 0,
+  }
+}
+
+/** 论坛帖子体材料，由模型返回并可在界面逐字段修改。 */
+export interface ForumMaterial {
+  /** 页面左上角标签（默认「知乎」），可在编辑内容里改 */
+  site: string
+  /** 页面主题，默认浅色 */
+  theme: ForumTheme
+  /** 正文背景图（空路径表示纯色主题底） */
+  background: ForumBackground
+  /** 发帖人昵称（默认「匿名用户」） */
+  author: string
+  /** 发帖人头像的本机图片路径；空串表示用昵称首字兜底 */
+  avatarPath: string
+  title: string
+  post: string
+  comments: ForumComment[]
+}
+
+/** 论坛页中的一个已测量块：渲染层只按坐标画，不再 measureText。 */
+export type ForumBlockRole =
+  | 'header'
+  | 'title'
+  | 'post'
+  | 'reviewHead'
+  | 'comment'
+
+export interface ForumBlock {
+  role: ForumBlockRole
+  /** 预换行后的文字行 */
+  lines: Line[]
+  /** 单行行高 */
+  lineHeight: number
+  /** 头部预留高度（头像行 / 标签行），正文行从 headHeight 之后开始 */
+  headHeight: number
+  /** 块高，含头部、正文与块后留白 */
+  height: number
+  /** 卡片内边距（仅书评卡片使用） */
+  cardPad?: number
+  /** 块后留白（卡片间距） */
+  gapAfter?: number
+  /** 是否为分页后的续块（渲染时标注「续」） */
+  continued?: boolean
+  fontSize: number
+  fontWeight: number
+  /** 小标签（书评分区标题） */
+  label?: string
+  /** 书评卡片的读者昵称 */
+  author?: string
+  /** 顶部发帖信息的时间/元信息 */
+  meta?: string
 }
 
 // ------------------------------------------------------------------ 布局树（core 层产出）
@@ -558,8 +675,18 @@ export interface Block {
 
 export interface Page {
   index: number
-  kind: 'cover' | 'content'
+  kind: 'cover' | 'content' | 'forum'
   blocks: Block[]
+  /** 仅论坛页：已测量好的帖子块 */
+  forumBlocks?: ForumBlock[]
+  /** 仅论坛页：左上角页面标签（默认「知乎」） */
+  forumSite?: string
+  /** 仅论坛页：发帖人昵称 */
+  forumAuthor?: string
+  /** 仅论坛页：页面主题 */
+  forumTheme?: ForumTheme
+  /** 仅论坛页：正文背景图配置 */
+  forumBg?: ForumBackground
   /** 仅封面页：对应的封面 id，用于渲染时取该封面的背景与样式 */
   coverId?: string
   /**
@@ -929,6 +1056,7 @@ export function defaultConfig(): StyleConfig {
       offsetY: 0,
     },
     mask: defaultMask(),
+    forum: { padding: defaultForumPadding(), textColor: '' },
     text: {
       fontFamily: '',
       fontSource: 'system',

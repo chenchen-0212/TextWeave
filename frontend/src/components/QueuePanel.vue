@@ -75,7 +75,7 @@ function statusColor(status?: string): string {
             v-model="task.name"
             type="text"
             class="queue-name"
-            placeholder="书名标签"
+            placeholder="作品名 / 书名"
             :disabled="queue.running && queue.activeTask?.id === task.id"
             style="flex: 1; min-width: 0"
           />

@@ -21,7 +21,7 @@ export interface TextBox {
   width: number
 }
 
-function applyFont(
+export function applyFont(
   ctx: CanvasRenderingContext2D,
   family: string,
   size: number,

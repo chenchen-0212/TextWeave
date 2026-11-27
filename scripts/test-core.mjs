@@ -32,6 +32,8 @@ function compile() {
 
   const args = [
     'src/core/layout.ts',
+    'src/core/formLayout.ts',
+    'src/utils/forumMaterial.ts',
     'src/core/pageCanvas.ts',
     'src/core/lineBreaker.ts',
     'src/core/prohibition.ts',
@@ -95,6 +97,8 @@ function load() {
     types: requireFromOut('./types/index.js'),
     pageCanvas: requireFromOut('./core/pageCanvas.js'),
     masks: requireFromOut('./render/masks.js'),
+    formLayout: requireFromOut('./core/formLayout.js'),
+    forumMaterial: requireFromOut('./utils/forumMaterial.js'),
   }
 }
 
@@ -182,7 +186,7 @@ function check(name, condition, detail) {
   }
 }
 
-const { layout, lineBreaker, prohibition, types, pageCanvas, masks } = (compile(), load())
+const { layout, lineBreaker, prohibition, types, pageCanvas, masks, formLayout, forumMaterial } = (compile(), load())
 const { buildLayout, computeGeometry, layoutCoverTextBoxes, MIN_FONT_SIZE } = layout
 const { defaultConfig, defaultCoverText, CANVAS_MIN_PX, CANVAS_MAX_PX } = types
 const { pageCanvasSize, resolveCoverCanvas, unitFactor, DPI } = pageCanvas
@@ -754,6 +758,75 @@ function testCustomMask() {
   )
 }
 
+function testForumLayout() {
+  console.log('\nI. 论坛帖子体：材料解析与分页')
+
+  const parsed = forumMaterial.parseForumMaterial(
+    '```json\n{"title":"标题","post":"主帖","updates":[{"content":"补充"}],"comments":[{"type":"共情型","content":"评论"}]}\n```',
+  )
+  check('代码围栏包裹的 JSON 能解析', parsed.title === '标题' && parsed.comments.length === 1)
+
+  const wrapped = forumMaterial.parseForumMaterial(
+    '说明如下：\n{"title":"标题","post":"主帖","updates":[],"comments":[]}\n以上。',
+  )
+  check('JSON 前后夹说明也能截取', wrapped.title === '标题' && wrapped.comments.length === 0)
+
+  const pinned = forumMaterial.parseForumMaterial(
+    '{"title":"标题","post":"模型擅自改写的正文","comments":[{"content":"书评"}]}',
+    '用户原文一字不改',
+  )
+  check('原文模式强制使用传入正文', pinned.post === '用户原文一字不改')
+
+  const reviews = forumMaterial.parseForumReviews(
+    '```json\n{"comments":[{"author":"晚风","content":"看到最后一段破防了。"}]}\n```',
+  )
+  check(
+    '单独生成的书评能解析',
+    reviews.length === 1 && reviews[0].author === '晚风',
+  )
+
+  let emptyRejected = false
+  try {
+    forumMaterial.parseForumReviews('{"comments":[]}')
+  } catch {
+    emptyRejected = true
+  }
+  check('空书评视为失败而不是写入空列表', emptyRejected)
+
+  let rejected = false
+  try {
+    forumMaterial.parseForumMaterial('{"title":"","post":""}')
+  } catch {
+    rejected = true
+  }
+  check('缺标题/主帖被拒绝而不是产出空帖子', rejected)
+
+  const cfg = defaultConfig()
+  cfg.text.fontSize = 48
+  const material = {
+    title: '我妈一直偏心姐姐，直到我发现了那个秘密',
+    post: '三年前的那个晚上，我站在家门口，听见屋里传来笑声。'.repeat(60),
+    comments: [
+      { type: '共情型', content: '看得我心里发堵，抱抱你。' },
+      { type: '质疑型', content: '为什么当时不直接问清楚？' },
+      { type: '愤怒型', content: '这也太偏心了。' },
+    ],
+  }
+  const out = formLayout.buildForumLayout(material, cfg, makeMetrics())
+  const forumPages = out.pages.filter((p) => p.kind === 'forum')
+  check('长帖子会分到多页', forumPages.length > 1, `${forumPages.length} 页`)
+
+  const overflow = forumPages.filter((p) => {
+    const h = p.forumBlocks.reduce((sum, b) => sum + b.height, 0)
+    // 单个切不动的块允许独占一页溢出
+    return h > out.geometry.availH + 1 && p.forumBlocks.length > 1
+  })
+  check('每页块高不超出可用区（单块除外）', overflow.length === 0, `${overflow.length} 页溢出`)
+
+  const empty = formLayout.buildForumLayout(null, cfg, makeMetrics())
+  check('没有材料时不拿原文冒充论坛页', empty.pages.length === 0)
+}
+
 // ---------------------------------------------------------------- 主流程
 
 console.log('='.repeat(64))
@@ -770,6 +843,7 @@ testOrphans()
 testCoverTexts()
 testCoverCanvas()
 testCustomMask()
+testForumLayout()
 
 console.log('\n' + '='.repeat(64))
 console.log(`通过 ${passed} 项，失败 ${failed} 项`)

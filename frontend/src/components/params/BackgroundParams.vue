@@ -5,12 +5,26 @@
  * 同一张背景图在所有页使用完全相同的目标矩形与滤镜，这是系列视觉一致性的前提。
  */
 
+import { computed } from 'vue'
 import { useAppStore } from '../../stores/config'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
+import type { BackgroundConfig } from '../../types'
 
+const props = withDefaults(
+  defineProps<{ target?: BackgroundConfig; title?: string }>(),
+  { title: '背景图' },
+)
 const store = useAppStore()
 const cfg = store.cfg
+
+/** target 用于论坛正文背景；不传时编辑图文的全局背景 */
+const bg = computed(() => props.target ?? cfg.background)
+
+function resetOffset(): void {
+  bg.value.offsetX = 0
+  bg.value.offsetY = 0
+}
 
 const FILL_MODES = [
   { value: 'cover', label: '填充裁剪' },
@@ -20,58 +34,58 @@ const FILL_MODES = [
 </script>
 
 <template>
-  <ParamSection title="背景图">
+  <ParamSection :title="props.title">
     <ParamField
       label="填充方式"
       type="select"
-      :modelValue="cfg.background.fillMode"
+      :modelValue="bg.fillMode"
       :options="FILL_MODES"
-      @update:modelValue="(v) => (cfg.background.fillMode = v as 'cover' | 'contain' | 'stretch')"
+      @update:modelValue="(v) => (bg.fillMode = v as 'cover' | 'contain' | 'stretch')"
     />
     <ParamField
       label="亮度"
-      :modelValue="cfg.background.brightness"
+      :modelValue="bg.brightness"
       :min="0.3"
       :max="2"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.brightness = Number(v))"
+      @update:modelValue="(v) => (bg.brightness = Number(v))"
     />
     <ParamField
       label="对比度"
-      :modelValue="cfg.background.contrast"
+      :modelValue="bg.contrast"
       :min="0.3"
       :max="2"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.contrast = Number(v))"
+      @update:modelValue="(v) => (bg.contrast = Number(v))"
     />
     <ParamField
       label="饱和度"
-      :modelValue="cfg.background.saturate"
+      :modelValue="bg.saturate"
       :min="0"
       :max="2"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.saturate = Number(v))"
+      @update:modelValue="(v) => (bg.saturate = Number(v))"
     />
     <ParamField
       label="模糊"
-      :modelValue="cfg.background.blur"
+      :modelValue="bg.blur"
       :min="0"
       :max="40"
       :step="1"
       unit="px"
-      @update:modelValue="(v) => (cfg.background.blur = Number(v))"
+      @update:modelValue="(v) => (bg.blur = Number(v))"
     />
     <ParamField
       label="暗角"
-      :modelValue="cfg.background.vignette"
+      :modelValue="bg.vignette"
       :min="0"
       :max="1"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.vignette = Number(v))"
+      @update:modelValue="(v) => (bg.vignette = Number(v))"
     />
 
     <div class="field">
@@ -81,12 +95,7 @@ const FILL_MODES = [
           class="btn sm ghost"
           type="button"
           title="恢复默认"
-          @click="
-            () => {
-              cfg.background.offsetX = 0
-              cfg.background.offsetY = 0
-            }
-          "
+          @click="resetOffset"
         >
           重置
         </button>
@@ -94,21 +103,21 @@ const FILL_MODES = [
     </div>
     <ParamField
       label="水平偏移"
-      :modelValue="cfg.background.offsetX"
+      :modelValue="bg.offsetX"
       :min="-1"
       :max="1"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.offsetX = Number(v))"
+      @update:modelValue="(v) => (bg.offsetX = Number(v))"
     />
     <ParamField
       label="垂直偏移"
-      :modelValue="cfg.background.offsetY"
+      :modelValue="bg.offsetY"
       :min="-1"
       :max="1"
       :step="0.01"
       :decimals="2"
-      @update:modelValue="(v) => (cfg.background.offsetY = Number(v))"
+      @update:modelValue="(v) => (bg.offsetY = Number(v))"
     />
 
     <div class="field-hint">

@@ -15,6 +15,9 @@ import (
 type OptimizeRequest struct {
 	Article string `json:"article"`
 	Prompt  string `json:"prompt"`
+	// UseLLM 用「文本模型」而不是独立的「文本优化模型」。
+	// 论坛帖子体走这条：内容结构由 prompt 决定，不需要再维护一套连接配置。
+	UseLLM bool `json:"useLlm"`
 }
 
 // OptimizeResult 只回正文；标题、开头版本与分析由 prompt 要求模型丢弃。
@@ -31,7 +34,11 @@ func RunOptimize(ctx context.Context, req OptimizeRequest) (*OptimizeResult, err
 	if err != nil {
 		return nil, err
 	}
-	if err := cfg.ValidateOptimize(); err != nil {
+	if req.UseLLM {
+		if err := cfg.ValidateLLM(); err != nil {
+			return nil, err
+		}
+	} else if err := cfg.ValidateOptimize(); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Article) == "" {
@@ -41,19 +48,24 @@ func RunOptimize(ctx context.Context, req OptimizeRequest) (*OptimizeResult, err
 		return nil, errors.New("缺少风格提示词，无法优化")
 	}
 
+	baseURL, apiKey, model, contextLength := cfg.Optimize.BaseURL, cfg.Optimize.APIKey, cfg.Optimize.Model, cfg.Optimize.ContextLength
+	if req.UseLLM {
+		baseURL, apiKey, model, contextLength = cfg.LLM.BaseURL, cfg.LLM.APIKey, cfg.LLM.Model, cfg.LLM.ContextLength
+	}
+
 	cm, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
-		BaseURL: cfg.Optimize.BaseURL,
-		APIKey:  cfg.Optimize.APIKey,
-		Model:   cfg.Optimize.Model,
+		BaseURL: baseURL,
+		APIKey:  apiKey,
+		Model:   model,
 		Timeout: chatTimeout,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("初始化文本优化模型失败: %w", err)
+		return nil, fmt.Errorf("初始化文本模型失败: %w", err)
 	}
 
 	msgs := []*schema.Message{
 		schema.SystemMessage(req.Prompt),
-		schema.UserMessage(truncate(req.Article, cfg.Optimize.ContextLength)),
+		schema.UserMessage(truncate(req.Article, contextLength)),
 	}
 	return optimizeWith(ctx, cm, msgs)
 }

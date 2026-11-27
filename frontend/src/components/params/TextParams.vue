@@ -7,6 +7,7 @@ import FontPicker from '../FontPicker.vue'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
 
+const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' }>(), { mode: 'text' })
 const store = useAppStore()
 const cfg = store.cfg
 
@@ -75,7 +76,26 @@ const appliedHint = computed(() => {
       :options="WEIGHTS"
       @update:modelValue="(v) => (cfg.text.fontWeight = Number(v))"
     />
+    <div v-if="props.mode === 'forum'" class="field">
+      <div class="field-label">文字颜色</div>
+      <div class="field-control forum-color-row">
+        <input
+          type="color"
+          :value="cfg.forum.textColor || '#121212'"
+          @input="cfg.forum.textColor = ($event.target as HTMLInputElement).value"
+        />
+        <button
+          v-if="cfg.forum.textColor"
+          class="btn sm ghost"
+          type="button"
+          @click="cfg.forum.textColor = ''"
+        >
+          跟随主题
+        </button>
+      </div>
+    </div>
     <ParamField
+      v-if="props.mode !== 'forum'"
       label="文字颜色"
       type="color"
       :modelValue="cfg.text.color"
@@ -110,6 +130,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.paragraphSpacingRatio = Number(v))"
     />
     <ParamField
+      v-if="props.mode !== 'forum'"
       label="对齐方式"
       type="select"
       :modelValue="cfg.text.textAlign"
@@ -125,6 +146,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.textIndent = Number(v))"
     />
     <ParamField
+      v-if="props.mode !== 'forum'"
       label="区边距"
       :modelValue="cfg.text.padding"
       :min="0"
@@ -132,6 +154,42 @@ const appliedHint = computed(() => {
       unit="px"
       @update:modelValue="(v) => (cfg.text.padding = Number(v))"
     />
+
+    <template v-if="props.mode === 'forum'">
+      <ParamField
+        label="上边距"
+        :modelValue="cfg.forum.padding.top"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => (cfg.forum.padding.top = Number(v))"
+      />
+      <ParamField
+        label="右边距"
+        :modelValue="cfg.forum.padding.right"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => (cfg.forum.padding.right = Number(v))"
+      />
+      <ParamField
+        label="下边距"
+        :modelValue="cfg.forum.padding.bottom"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => (cfg.forum.padding.bottom = Number(v))"
+      />
+      <ParamField
+        label="左边距"
+        :modelValue="cfg.forum.padding.left"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => (cfg.forum.padding.left = Number(v))"
+      />
+    </template>
+
     <ParamField
       label="孤寡行保护"
       :modelValue="cfg.text.minOrphanLines"
@@ -141,8 +199,31 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.minOrphanLines = Number(v))"
     />
 
-    <div class="field-hint">
+    <div v-if="props.mode === 'forum'" class="field-hint">
+      论坛页：字号、行高、段距、字重、字间距、首行缩进、上下左右边距与孤寡行保护都直接生效；
+      正文背景图在「编辑内容」里选择，填充与滤镜在右侧「正文背景图」区调整。
+      边距只作用于正文，不移动左上角页面标签；首行缩进为 0 时默认缩进 2 字。
+      文字颜色未自定义时跟随浅色/暗色主题。
+    </div>
+    <div v-else class="field-hint">
       「区边距」是文字区到画布边缘的距离；使用圆角卡片蒙版时，背景图会在该边距之外露出。
     </div>
   </ParamSection>
 </template>
+
+<style scoped>
+.forum-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.forum-color-row input[type='color'] {
+  width: 56px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+}
+</style>

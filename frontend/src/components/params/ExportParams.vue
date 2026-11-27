@@ -92,7 +92,7 @@ function toggleSize(id: string, checked: boolean): void {
     </div>
 
     <ParamField
-      label="书名标签"
+      label="作品名 / 书名标签"
       type="text"
       :modelValue="cfg.export.book"
       placeholder="例：断桥残雪"
@@ -141,7 +141,7 @@ function toggleSize(id: string, checked: boolean): void {
     />
 
     <div class="field-hint">
-      支持变量：{index} 序号、{total} 总张数、{title} 封面标题、{date} 日期、{book} 书名、{channel} 渠道、{size} 尺寸。默认逐张落盘，中断后已导出的文件仍然可用。
+      支持变量：{index} 序号、{total} 总张数、{title} 封面标题、{date} 日期、{book} 书名、{channel} 渠道、{size} 尺寸。作品名同时用于历史分组（作品名 + 原文哈希）。默认逐张落盘，中断后已导出的文件仍然可用。
     </div>
 
     <div class="field-stack">

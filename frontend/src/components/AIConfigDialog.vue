@@ -15,7 +15,7 @@ async function save(): Promise<void> {
 
 <template>
   <div class="field-stack">
-    <div class="field-label">文本模型 · 生成生图提示词</div>
+    <div class="field-label">文本模型 · 生图提示词 / 论坛帖子</div>
     <ParamField
       label="基础 URL"
       type="text"

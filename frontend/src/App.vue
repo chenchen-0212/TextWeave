@@ -49,15 +49,20 @@ function onFilesDropped(x: number, y: number, paths: string[]): void {
   const coverId = store.cfg.cover.activeId
 
   for (const p of paths) {
+    if (TEXT_EXT.test(p)) {
+      void store.dropTextFile(p)
+      continue
+    }
+    // 论坛帖子的输出是白底知乎页，背景图不参与渲染，直接拒绝拖入
+    if (store.outputForm === 'forum') {
+      store.notify('论坛帖子模式不使用背景图', 'info')
+      continue
+    }
     if (coverZone && store.activeCover() && IMAGE_EXT.test(p)) {
       void store.setCoverBackground(coverId, p)
       continue
     }
-    if (IMAGE_EXT.test(p)) {
-      void store.dropBackground(p)
-    } else if (TEXT_EXT.test(p)) {
-      void store.dropTextFile(p)
-    }
+    if (IMAGE_EXT.test(p)) void store.dropBackground(p)
   }
 }
 
@@ -110,10 +115,15 @@ onBeforeUnmount(() => {
         <div class="pane-scroll">
           <CanvasParams />
           <CoverCanvasParams />
-          <BackgroundParams />
-          <MaskParams />
-          <TextParams />
-          <ConstraintParams />
+          <BackgroundParams v-if="store.outputForm === 'text'" />
+          <BackgroundParams
+            v-else-if="store.outputForm === 'forum' && store.forumMaterial?.background.path"
+            title="正文背景图"
+            :target="store.forumMaterial?.background"
+          />
+          <MaskParams v-if="store.outputForm === 'text'" />
+          <TextParams :mode="store.outputForm === 'forum' ? 'forum' : 'text'" />
+          <ConstraintParams v-if="store.outputForm === 'text'" />
           <CoverParams />
           <OverlayParams />
           <ExportParams />

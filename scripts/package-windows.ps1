@@ -1,7 +1,7 @@
 ﻿# 构建 Windows 产物并整理到 dist/
 #
 # 前置条件：
-#   1. Go 1.21+、Node 18+、Wails CLI v2
+#   1. Go 1.25+、Node 18+、Wails CLI v2
 #   2. NSIS（makensis 需在 PATH 中）
 #      未安装时执行：winget install -e --id NSIS.NSIS
 #
@@ -12,7 +12,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-$Version = '0.6.2'
+$Version = '0.7.0'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 

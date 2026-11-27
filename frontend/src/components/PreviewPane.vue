@@ -368,8 +368,11 @@ defineExpose({ rerender: schedule })
 <template>
   <div class="preview-inner">
     <div ref="stageRef" class="preview-stage">
-      <!-- canvas 始终挂载：只用 v-show 控制显隐，避免切换状态时重建渲染器 -->
-      <div v-show="store.hasContent" class="preview-canvas-host">
+      <!-- canvas 始终挂载：只控制 display，避免切换状态时重建渲染器 -->
+      <div
+        class="preview-canvas-host"
+        :style="{ display: store.hasContent ? '' : 'none' }"
+      >
         <canvas ref="canvasRef"></canvas>
 
         <!-- 封面文本拖拽层：命中框 / 选框 / 吸附参考线，全部基于 core 的 coverTextBoxes -->
@@ -408,8 +411,14 @@ defineExpose({ rerender: schedule })
       </div>
 
       <div v-if="!store.hasContent" class="preview-empty">
-        <div class="big">还没有可预览的内容</div>
-        <div>在左侧导入背景图并输入文本，排版结果会实时出现在这里</div>
+        <template v-if="store.outputForm === 'forum'">
+          <div class="big">论坛素材还没生成</div>
+          <div>在左侧选择素材风格生成论坛帖子，排版结果会出现在这里</div>
+        </template>
+        <template v-else>
+          <div class="big">还没有可预览的内容</div>
+          <div>在左侧导入背景图并输入文本，排版结果会实时出现在这里</div>
+        </template>
       </div>
     </div>
 

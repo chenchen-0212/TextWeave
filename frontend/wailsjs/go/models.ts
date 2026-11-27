@@ -3,6 +3,7 @@ export namespace aicover {
 	export class OptimizeRequest {
 	    article: string;
 	    prompt: string;
+	    useLlm: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new OptimizeRequest(source);
@@ -12,6 +13,7 @@ export namespace aicover {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.article = source["article"];
 	        this.prompt = source["prompt"];
+	        this.useLlm = source["useLlm"];
 	    }
 	}
 	export class OptimizeResult {

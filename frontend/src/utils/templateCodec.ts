@@ -170,6 +170,8 @@ export function sanitizeConfig(
   const t = obj(src.text)
   const ct = obj(src.constraint)
   const ex = obj(src.export)
+  const fo = obj(src.forum)
+  const fp = obj(fo.padding)
 
   const canvas: StyleConfig['canvas'] = {
     preset: pick(
@@ -193,6 +195,19 @@ export function sanitizeConfig(
     vignette: num(b.vignette, d.background.vignette, 0, 1),
     offsetX: num(b.offsetX, d.background.offsetX, -1, 1),
     offsetY: num(b.offsetY, d.background.offsetY, -1, 1),
+  }
+
+  // 论坛正文边距：旧配置没有 forum 节，回退到图文的区边距，保持升级前的外观
+  const legacyForumPad = int(t.padding, d.text.padding, 0, 400)
+  const forum: StyleConfig['forum'] = {
+    padding: {
+      top: int(fp.top, legacyForumPad, 0, 400),
+      right: int(fp.right, legacyForumPad, 0, 400),
+      bottom: int(fp.bottom, legacyForumPad, 0, 400),
+      left: int(fp.left, legacyForumPad, 0, 400),
+    },
+    // 空串表示跟随主题；只接受完整十六进制颜色
+    textColor: color(fo.textColor, ''),
   }
 
   const mask = sanitizeMask(src.mask, d.mask)
@@ -269,6 +284,7 @@ export function sanitizeConfig(
     export: exportCfg,
     channel,
     overlay,
+    forum,
   }
 }
 

@@ -12,8 +12,14 @@ import * as api from '../backend/api'
 import { useAppStore } from './config'
 import { pageCanvasSize } from '../core/pageCanvas'
 import { notify } from '../utils/toast'
-import { MAX_COVERS } from '../types'
+import { MAX_COVERS, type ForumComment, type ForumMaterial } from '../types'
 import { ORIGINAL_STYLE, OUTPUT_RULE, TEXT_STYLES } from '../utils/textStyle'
+import { buildForumPrompt, FORUM_REVIEW_PROMPT } from '../utils/forumPrompt'
+import {
+  forumCharCount,
+  parseForumMaterial,
+  parseForumReviews,
+} from '../utils/forumMaterial'
 
 export interface AIConfig {
   llm: {
@@ -49,11 +55,17 @@ export const QUALITY_OPTIONS = [
   { value: 'high', label: 'high' },
 ]
 
-/** 一条生图日志：提示词、请求过去的配置（不含密钥）、落盘的图片。 */
-export interface AILogEntry {
+interface AILogBase {
   id: string
   /** 生成时间戳（毫秒） */
   ts: number
+  /** 本次生成耗时（毫秒）；旧日志没有这个字段 */
+  durationMs?: number
+}
+
+/** 一条生图日志：提示词、请求过去的配置（不含密钥）、落盘的图片。 */
+export interface AIImageLogEntry extends AILogBase {
+  kind: 'image'
   prompt: string
   endpoint: string
   model: string
@@ -63,6 +75,27 @@ export interface AILogEntry {
   /** 生成图片的绝对路径 */
   path: string
 }
+
+export interface AIForumLogComment {
+  author: string
+  content: string
+}
+
+/** 一条帖子生成日志：作品标题、风格、站点、字数与生成出来的书评。 */
+export interface AIForumLogEntry extends AILogBase {
+  kind: 'forum'
+  title: string
+  style: string
+  site: string
+  endpoint: string
+  model: string
+  chars: number
+  comments: AIForumLogComment[]
+}
+
+export type AILogEntry = AIImageLogEntry | AIForumLogEntry
+
+type AILogDraft = Omit<AIImageLogEntry, 'id' | 'ts'> | Omit<AIForumLogEntry, 'id' | 'ts'>
 
 /** 日志文件，存于应用数据目录；超过上限丢弃最旧的 */
 const LOG_FILE = 'ai-log.json'
@@ -170,6 +203,12 @@ export const useAIStore = defineStore('ai', () => {
     return Boolean(o.baseUrl.trim() && o.apiKey.trim() && o.model.trim())
   }
 
+  /** 论坛帖子体复用「文本模型」这一组连接配置 */
+  function llmComplete(): boolean {
+    const l = config.llm
+    return Boolean(l.baseUrl.trim() && l.apiKey.trim() && l.model.trim())
+  }
+
   /**
    * 生成指定风格的素材正文。
    *
@@ -210,6 +249,116 @@ export const useAIStore = defineStore('ai', () => {
     } finally {
       state.loading = false
     }
+  }
+
+  /**
+   * 生成指定风格的论坛帖子材料。
+   *
+   * 论坛模式下「原文」也是有效风格（只论坛化、不加侧重），因此不做原文短路。
+   * 缓存与生成态都挂在 app store 上，切换形式/风格时直接复用。
+   */
+  async function generateForum(style: string, force = false): Promise<void> {
+    if (app.forumLoading[style]) return
+    if (!force && app.forumMaterials[style]) return
+
+    const article = app.text.trim()
+    if (!article) {
+      lastError.value = '请先在左侧输入正文'
+      return
+    }
+
+    await load()
+    if (!llmComplete()) {
+      lastError.value = '请先配置文本模型'
+      configOpen.value = true
+      return
+    }
+
+    app.forumLoading[style] = true
+    const startedAt = Date.now()
+    try {
+      const raw = await api.optimizeText(`forum:${style}`, {
+        article,
+        prompt: buildForumPrompt(style),
+        useLlm: true,
+      })
+      const durationMs = Date.now() - startedAt
+      // 「原文」模式主帖逐字使用原文；默认只生成标题与主帖，不生成书评
+      const parsed = parseForumMaterial(raw, style === ORIGINAL_STYLE ? article : '')
+      const material: ForumMaterial = { ...parsed, comments: [] }
+      app.setForumResult(style, material)
+      // 帖子生成也进历史与 AI 日志，和生图记录分开
+      app.recordForumGeneration(style, material)
+      recordLog({
+        kind: 'forum',
+        title: material.title,
+        style,
+        site: material.site,
+        endpoint: config.llm.baseUrl,
+        model: config.llm.model,
+        chars: forumCharCount(material),
+        comments: material.comments.map((c) => ({ author: c.author, content: c.content })),
+        durationMs,
+      })
+      app.notify('论坛素材已生成', 'success')
+    } catch (e) {
+      // 解析失败/请求失败都保留上一次的材料，用户可以再点重新生成
+      lastError.value = e instanceof Error ? e.message : '论坛素材生成失败'
+    } finally {
+      app.forumLoading[style] = false
+    }
+  }
+
+  /**
+   * 单独生成书评（编辑内容里的按钮触发）。
+   * 用当前草稿的标题/正文，不写回 store；由编辑器保存时统一落盘。
+   */
+  async function generateForumReviews(input: {
+    title: string
+    post: string
+  }): Promise<ForumComment[] | null> {
+    const post = input.post.trim()
+    const title = input.title.trim()
+    if (!post) {
+      lastError.value = '主帖正文为空，无法生成书评'
+      return null
+    }
+
+    await load()
+    if (!llmComplete()) {
+      lastError.value = '请先配置文本模型'
+      configOpen.value = true
+      return null
+    }
+
+    try {
+      const raw = await api.optimizeText('forum-reviews', {
+        article: `标题：${title}\n\n正文：\n${post}`,
+        prompt: FORUM_REVIEW_PROMPT,
+        useLlm: true,
+      })
+      return parseForumReviews(raw)
+    } catch (e) {
+      lastError.value = e instanceof Error ? e.message : '书评生成失败'
+      return null
+    }
+  }
+
+  /** 编辑保存后同步 AI 日志里的书评摘要；标题被改过时按旧标题匹配不到就跳过。 */
+  function updateForumLogReviews(style: string, title: string, comments: ForumComment[]): void {
+    const idx = logs.value.findIndex(
+      (l) => l.kind === 'forum' && l.style === style && l.title === title,
+    )
+    if (idx < 0) return
+    const entry = logs.value[idx]
+    if (entry.kind !== 'forum') return
+    const next = [...logs.value]
+    next[idx] = {
+      ...entry,
+      comments: comments.map((c) => ({ author: c.author, content: c.content })),
+    }
+    logs.value = next
+    persistLogs()
   }
 
   /** 导出当前配置到用户选的文件；文件含 API Key，只应留在本机 */
@@ -257,11 +406,49 @@ export const useAIStore = defineStore('ai', () => {
       if (!Array.isArray(list)) return []
       return list
         .map((it: unknown): AILogEntry | null => {
-          const e = (it ?? {}) as Partial<AILogEntry>
+          const e = (it ?? {}) as Record<string, unknown>
+          const id = typeof e.id === 'string' && e.id ? e.id : ''
+          const ts = typeof e.ts === 'number' && Number.isFinite(e.ts) ? e.ts : 0
+          const durationMs =
+            typeof e.durationMs === 'number' && Number.isFinite(e.durationMs)
+              ? e.durationMs
+              : undefined
+
+          // 旧日志没有 kind，一律按图片生成处理
+          if (e.kind === 'forum') {
+            const title = typeof e.title === 'string' ? e.title : ''
+            if (!title) return null
+            const comments: AIForumLogComment[] = (Array.isArray(e.comments) ? e.comments : [])
+              .slice(0, 30)
+              .map((it) => {
+                const c = (it ?? {}) as Record<string, unknown>
+                return {
+                  author: typeof c.author === 'string' ? c.author.slice(0, 30) : '书友',
+                  content: typeof c.content === 'string' ? c.content.slice(0, 1000) : '',
+                }
+              })
+              .filter((c) => c.content.length > 0)
+            return {
+              id: id || `ailog-forum-${ts}`,
+              ts,
+              durationMs,
+              kind: 'forum',
+              title,
+              style: typeof e.style === 'string' ? e.style : '',
+              site: typeof e.site === 'string' ? e.site : '知乎',
+              endpoint: typeof e.endpoint === 'string' ? e.endpoint : '',
+              model: typeof e.model === 'string' ? e.model : '',
+              chars: typeof e.chars === 'number' && Number.isFinite(e.chars) ? e.chars : 0,
+              comments,
+            }
+          }
+
           if (typeof e.path !== 'string' || !e.path) return null
           return {
-            id: typeof e.id === 'string' && e.id ? e.id : `ailog-${e.path}`,
-            ts: typeof e.ts === 'number' && Number.isFinite(e.ts) ? e.ts : 0,
+            id: id || `ailog-${e.path}`,
+            ts,
+            durationMs,
+            kind: 'image',
             prompt: typeof e.prompt === 'string' ? e.prompt : '',
             endpoint: typeof e.endpoint === 'string' ? e.endpoint : '',
             model: typeof e.model === 'string' ? e.model : '',
@@ -297,7 +484,7 @@ export const useAIStore = defineStore('ai', () => {
     })
   }
 
-  function recordLog(entry: Omit<AILogEntry, 'id' | 'ts'>): void {
+  function recordLog(entry: AILogDraft): void {
     logs.value = [
       {
         ...entry,
@@ -363,7 +550,9 @@ export const useAIStore = defineStore('ai', () => {
     else app.currentPage = Math.max(0, app.cfg.cover.items.filter((c) => c.enabled).length - 1)
 
     try {
+      const startedAt = Date.now()
       const res = await api.generateCover(coverId, { article, coverId, width, height, format })
+      const durationMs = Date.now() - startedAt
 
       await app.setCoverBackground(coverId, res.path)
 
@@ -375,6 +564,7 @@ export const useAIStore = defineStore('ai', () => {
         target.background.opacity = 1
       }
       recordLog({
+        kind: 'image',
         prompt: res.prompt,
         endpoint: sent.baseUrl,
         model: sent.model,
@@ -382,6 +572,7 @@ export const useAIStore = defineStore('ai', () => {
         format,
         quality: sent.quality,
         path: res.path,
+        durationMs,
       })
       app.notify('封面已生成', 'success')
     } catch (e) {
@@ -421,6 +612,9 @@ export const useAIStore = defineStore('ai', () => {
     // 文本素材优化
     optimizeComplete,
     optimizeText,
+    generateForum,
+    generateForumReviews,
+    updateForumLogReviews,
     // 生图日志
     logs,
     loadLogs,

@@ -344,12 +344,17 @@ export async function cancelCover(jobId: string): Promise<void> {
 export interface OptimizeRequest {
   article: string
   prompt: string
+  /** 用「文本模型」而不是「文本优化模型」；论坛帖子体走这条 */
+  useLlm?: boolean
 }
 
 /** 调文本优化模型，返回已经提取好的素材正文。 */
 export async function optimizeText(jobId: string, req: OptimizeRequest): Promise<string> {
   try {
-    const res = (await OptimizeText(jobId, req)) as unknown as { text?: string }
+    // 绑定层把 useLlm 生成为必填 boolean，这里统一补默认值
+    const res = (await OptimizeText(jobId, { ...req, useLlm: req.useLlm === true })) as unknown as {
+      text?: string
+    }
     return res?.text ?? ''
   } catch (e) {
     throw new Error(describeError(e, '文本优化失败'))

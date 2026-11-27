@@ -6,9 +6,11 @@ import type {
   Diagnostics,
   ExportSizeEntry,
   FontEntry,
+  ForumMaterial,
   Geometry,
   ImageInfo,
   MaskType,
+  OutputForm,
   Page,
   PyStatus,
   StyleConfig,
@@ -26,14 +28,16 @@ import {
   defaultOverlayImageItem,
   defaultOverlayTextItem,
 } from '../types'
-import { buildLayout } from '../core/layout'
+import { buildLayout, type LayoutOutput } from '../core/layout'
 import { computeGeometry } from '../core/layout'
+import { buildForumLayout } from '../core/formLayout'
 import { FontMetrics } from '../core/FontMetrics'
 import { countChars } from '../core/normalizer'
 import * as api from '../backend/api'
 import { base64ToBlob } from '../utils/bytes'
 import { sanitizeConfig } from '../utils/templateCodec'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
+import { forumCharCount, normalizeForumMaterial } from '../utils/forumMaterial'
 import { joinDir, renderSubfolder } from '../utils/filename'
 import { notify as pushToast, type ToastKind } from '../utils/toast'
 import { ensureFontLoaded, waitForFonts } from '../utils/fontLoader'
@@ -52,6 +56,28 @@ import { exportPages, exportSinglePage } from '../render/exporters'
 // 因此两者的 measureText 结果相同。
 let measureCtx: CanvasRenderingContext2D | null = null
 let metrics: FontMetrics | null = null
+
+/**
+ * 历史分组用的同步原文哈希。
+ *
+ * 用 cyrb53 变体 + 原文长度，避免为每次分组走异步 SHA；
+ * 64 位空间足以区分不同小说，长度一并参与可进一步降低碰撞概率。
+ */
+function hashSourceText(input: string): string {
+  const text = input || ''
+  let h1 = 0xdeadbeef ^ text.length
+  let h2 = 0x41c6ce57 ^ text.length
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 2654435761)
+    h2 = Math.imul(h2 ^ ch, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  const high = (h2 >>> 0).toString(16).padStart(8, '0')
+  const low = (h1 >>> 0).toString(16).padStart(8, '0')
+  return `${high}${low}-${text.length.toString(36)}`
+}
 
 function getMetrics(): FontMetrics {
   if (!metrics) {
@@ -87,6 +113,17 @@ export const useAppStore = defineStore('app', () => {
     // 生成中或结果为空时回退原文，避免预览与张数闪成空白
     return styleTexts[textStyle.value]?.text || text.value
   })
+
+  /** 输出形式：图文沿用 activeText，论坛用结构化材料另行排版。 */
+  const outputForm = ref<OutputForm>('text')
+  /** 各风格的论坛材料；键与 TEXT_STYLES 的 name 对齐 */
+  const forumMaterials = reactive<Record<string, ForumMaterial>>({})
+  /** 各风格的论坛生成态；由 ai store 写入，供界面与页数提示读取 */
+  const forumLoading = reactive<Record<string, boolean>>({})
+  /** 当前风格对应的论坛材料；未选论坛或还没生成时为 null */
+  const forumMaterial = computed<ForumMaterial | null>(() =>
+    outputForm.value === 'forum' ? (forumMaterials[textStyle.value] ?? null) : null,
+  )
   const bgPath = ref('')
   const bgName = ref('')
   const bgInfo = ref<ImageInfo | null>(null)
@@ -110,6 +147,11 @@ export const useAppStore = defineStore('app', () => {
    * 多个元素可引用同一张图（如每页同一枚二维码），按路径去重。
    */
   const overlayImages = shallowRef<Map<string, BackgroundSource>>(new Map())
+
+  /** 论坛发帖人头像（本机图片）；空表示用昵称首字兜底 */
+  const forumAvatar = shallowRef<BackgroundSource | null>(null)
+  /** 论坛正文背景图（本机图片）；空表示纯色主题底 */
+  const forumBg = shallowRef<BackgroundSource | null>(null)
 
   /** 正在生成 AI 封面的封面 id。渲染画占位图、导出据此拦截。 */
   const generatingCovers = shallowRef<Set<string>>(new Set())
@@ -178,7 +220,11 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 派生
 
-  const charCount = computed(() => countChars(activeText.value))
+  const charCount = computed(() =>
+    outputForm.value === 'forum'
+      ? forumCharCount(forumMaterial.value)
+      : countChars(activeText.value),
+  )
   const totalPages = computed(() => pages.value.length)
   const current = computed<Page | null>(() => pages.value[currentPage.value] ?? null)
   const hasContent = computed(() => pages.value.length > 0)
@@ -213,8 +259,84 @@ export const useAppStore = defineStore('app', () => {
       overlayImages: overlayImages.value,
       // 正在生成 AI 封面的封面（整页画占位图）
       generatingCovers: generatingCovers.value,
+      // 论坛发帖人头像
+      forumAvatar: forumAvatar.value,
+      // 论坛正文背景图
+      forumBg: forumBg.value,
     }
   })
+
+  let forumAvatarToken = 0
+
+  /** 论坛头像换路径时重新解码；失败就回退首字头像，不阻断生成。 */
+  async function syncForumAvatar(path: string): Promise<void> {
+    const token = ++forumAvatarToken
+    const prev = forumAvatar.value
+    forumAvatar.value = null
+    if (prev) (prev.image as ImageBitmap).close?.()
+
+    if (path) {
+      try {
+        const info = await api.probeImage(path)
+        if (!info) throw new Error('无法识别的头像图片')
+        const b64 = await api.readFileBase64(path)
+        if (!b64) throw new Error('读取头像失败')
+        const bitmap = await createImageBitmap(base64ToBlob(b64, info.mime))
+        if (token !== forumAvatarToken) {
+          bitmap.close?.()
+          return
+        }
+        forumAvatar.value = { image: bitmap, width: info.width, height: info.height }
+      } catch {
+        // 图片被删/格式不支持：保持 null，渲染层用昵称首字
+      }
+    }
+    if (token === forumAvatarToken) cfgVersion.value++
+  }
+
+  let forumBgToken = 0
+
+  /** 论坛正文背景换路径时重新解码；失败就退回纯色主题底。 */
+  async function syncForumBg(path: string): Promise<void> {
+    const token = ++forumBgToken
+    const prev = forumBg.value
+    forumBg.value = null
+    if (prev) (prev.image as ImageBitmap).close?.()
+
+    if (path) {
+      try {
+        const info = await api.probeImage(path)
+        if (!info) throw new Error('无法识别的背景图片')
+        const b64 = await api.readFileBase64(path)
+        if (!b64) throw new Error('读取背景图失败')
+        const bitmap = await createImageBitmap(base64ToBlob(b64, info.mime))
+        if (token !== forumBgToken) {
+          bitmap.close?.()
+          return
+        }
+        forumBg.value = { image: bitmap, width: info.width, height: info.height }
+      } catch {
+        // 图片被删/格式不支持：保持 null，渲染层只画主题底色
+      }
+    }
+    if (token === forumBgToken) cfgVersion.value++
+  }
+
+  watch(
+    () => forumMaterial.value?.avatarPath ?? '',
+    (path) => {
+      void syncForumAvatar(path)
+    },
+    { immediate: true },
+  )
+
+  watch(
+    () => forumMaterial.value?.background?.path ?? '',
+    (path) => {
+      void syncForumBg(path)
+    },
+    { immediate: true },
+  )
 
   /** 预计张数（用于输入阶段的即时反馈）。 */
   const estimateLabel = computed(() => {
@@ -278,6 +400,16 @@ export const useAppStore = defineStore('app', () => {
     }, delay)
   }
 
+  /**
+   * 按当前输出形式选择排版器。
+   * 预览重排与多尺寸导出都必须走这里，避免两条链路各用一套口径。
+   */
+  function layoutFor(config: StyleConfig, m: FontMetrics): LayoutOutput {
+    return outputForm.value === 'forum'
+      ? buildForumLayout(forumMaterial.value, config, m)
+      : buildLayout(activeText.value, config, m)
+  }
+
   async function rebuild(): Promise<void> {
     // 合并并发调用：重排期间再次被触发时，结束后再跑一次即可
     if (rebuilding.value) {
@@ -300,7 +432,7 @@ export const useAppStore = defineStore('app', () => {
       const m = getMetrics()
       m.reset()
 
-      const out = buildLayout(activeText.value, cfg as StyleConfig, m)
+      const out = layoutFor(cfg as StyleConfig, m)
 
       pages.value = out.pages
       diag.value = out.diag
@@ -370,9 +502,13 @@ export const useAppStore = defineStore('app', () => {
     { deep: true },
   )
 
-  watch(activeText, () => {
-    scheduleRebuild()
-  })
+  watch(
+    [activeText, outputForm, forumMaterial],
+    () => {
+      scheduleRebuild()
+    },
+    { deep: true },
+  )
 
   // ------------------------------------------------------------ 初始化
 
@@ -814,6 +950,14 @@ export const useAppStore = defineStore('app', () => {
       st.text = ''
       st.loading = false
     }
+    for (const key of Object.keys(forumMaterials)) delete forumMaterials[key]
+    for (const key of Object.keys(forumLoading)) delete forumLoading[key]
+  }
+
+  /** 写回论坛材料（生成结果或用户编辑），替换引用以触发重排。 */
+  function setForumResult(style: string, material: ForumMaterial): void {
+    forumMaterials[style] = material
+    scheduleRebuild(0)
   }
 
   function clearText(): void {
@@ -956,7 +1100,11 @@ export const useAppStore = defineStore('app', () => {
       exportError.value = '请先选择输出目录'
       return
     }
-    if (!activeText.value.trim()) {
+    if (outputForm.value === 'forum' && !forumMaterial.value) {
+      exportError.value = '论坛素材还没生成，请先选择风格生成'
+      return
+    }
+    if (!activeText.value.trim() && outputForm.value !== 'forum') {
       exportError.value = '没有可导出的页面，请先输入文本'
       return
     }
@@ -987,7 +1135,7 @@ export const useAppStore = defineStore('app', () => {
         variant.canvas.preset = 'custom'
         variant.canvas.width = size.width
         variant.canvas.height = size.height
-        const out = buildLayout(activeText.value, variant, m)
+        const out = layoutFor(variant, m)
         if (out.pages.length > 0) {
           jobs.push({ size, cfg: variant, pages: out.pages, geo: out.geometry })
         }
@@ -1304,6 +1452,16 @@ export const useAppStore = defineStore('app', () => {
     channel: string
     /** 正文文本（截断存档） */
     text: string
+    /** 原始输入文本：同一段原文的图文/帖子快照据此合并成一条历史 */
+    sourceText?: string
+    /** 原始输入全文的同步哈希；与作品名一起作为历史分组键 */
+    sourceHash?: string
+    /** 导出时的输出形式；旧数据缺失相当于图文 */
+    form?: OutputForm
+    /** 导出时选中的素材风格 */
+    style?: string
+    /** 论坛材料快照（仅 form==='forum'） */
+    forum?: ForumMaterial
     /** 背景图路径 */
     bgPath: string
     bgName: string
@@ -1314,10 +1472,34 @@ export const useAppStore = defineStore('app', () => {
   // 启动时由 init() 从文件载入
   const exportHistory = ref<HistoryEntry[]>([])
 
+  function workNameOf(h: HistoryEntry): string {
+    return (h.book || '').trim()
+  }
+
+  function sourceHashOf(h: HistoryEntry): string {
+    return h.sourceHash || hashSourceText(h.sourceText || h.text || '')
+  }
+
+  /** 历史分组键：作品名 + 原文全文哈希；两者都相同才算同一部作品 */
+  function historyKeyOf(h: HistoryEntry): string {
+    return `${workNameOf(h)}\u0000${sourceHashOf(h)}`
+  }
+
   /** 单条校验：history.json 可能被手工修改，坏条目丢弃，避免列表渲染崩溃。 */
   function normalizeHistoryEntry(raw: unknown): HistoryEntry | null {
     const it = (raw ?? {}) as Partial<HistoryEntry>
     if (typeof it.id !== 'string' || !it.id) return null
+    const forum = it.form === 'forum' ? normalizeForumMaterial(it.forum) : null
+    const text = typeof it.text === 'string' ? it.text.slice(0, HISTORY_TEXT_LIMIT) : ''
+    // 旧数据没有 sourceText：退回当时存的正文（论坛快照存的就是原文）
+    const sourceText =
+      typeof it.sourceText === 'string' && it.sourceText
+        ? it.sourceText.slice(0, HISTORY_TEXT_LIMIT)
+        : text
+    const sourceHash =
+      typeof it.sourceHash === 'string' && it.sourceHash
+        ? it.sourceHash
+        : hashSourceText(sourceText)
     return {
       id: it.id,
       ts: typeof it.ts === 'number' && Number.isFinite(it.ts) ? it.ts : 0,
@@ -1326,7 +1508,12 @@ export const useAppStore = defineStore('app', () => {
       outDir: typeof it.outDir === 'string' ? it.outDir : '',
       book: typeof it.book === 'string' ? it.book : '',
       channel: typeof it.channel === 'string' ? it.channel : '',
-      text: typeof it.text === 'string' ? it.text.slice(0, HISTORY_TEXT_LIMIT) : '',
+      text,
+      sourceText,
+      sourceHash,
+      form: forum ? 'forum' : 'text',
+      style: typeof it.style === 'string' ? it.style : ORIGINAL_STYLE,
+      forum: forum ?? undefined,
       bgPath: typeof it.bgPath === 'string' ? it.bgPath : '',
       bgName: typeof it.bgName === 'string' ? it.bgName : '',
       config: it.config && typeof it.config === 'object' ? it.config : undefined,
@@ -1394,6 +1581,104 @@ export const useAppStore = defineStore('app', () => {
     })
   }
 
+  /**
+   * 历史分组：作品名 + 原文全文哈希都相同的图文/帖子快照合成一条。
+   * 进入记录后再分形式复现，避免同一部作品出现两条。
+   */
+  const historyGroups = computed(() => {
+    const map = new Map<string, HistoryEntry[]>()
+    for (const h of exportHistory.value) {
+      const key = historyKeyOf(h)
+      const list = map.get(key)
+      if (list) list.push(h)
+      else map.set(key, [h])
+    }
+    return [...map.entries()].map(([key, entries]) => ({ key, entries }))
+  })
+
+  /** 论坛帖子生成成功后存档，历史记录里可直接复现这份材料。 */
+  function recordForumGeneration(style: string, material: ForumMaterial): void {
+    const sourceText = text.value.slice(0, HISTORY_TEXT_LIMIT)
+    const sourceHash = hashSourceText(text.value)
+    const entry: HistoryEntry = {
+      id: `his-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: Date.now(),
+      // 生成记录没有导出张数/目录，列表里按「论坛帖子」展示
+      pages: 0,
+      sizeLabel: '',
+      outDir: '',
+      book: cfg.export.book,
+      channel: cfg.channel.name,
+      text: sourceText,
+      sourceText,
+      sourceHash,
+      form: 'forum',
+      style,
+      forum: JSON.parse(JSON.stringify(material)) as ForumMaterial,
+      bgPath: bgPath.value,
+      bgName: bgName.value,
+      config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
+    }
+    // 同一作品 + 同一风格只保留最新一次生成快照，避免历史里堆重复项
+    const key = historyKeyOf(entry)
+    const same = exportHistory.value.find(
+      (h) =>
+        h.form === 'forum' &&
+        !h.outDir &&
+        h.style === style &&
+        historyKeyOf(h) === key,
+    )
+    exportHistory.value = [
+      entry,
+      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
+    ]
+    persistHistory()
+  }
+
+  /**
+   * 编辑保存后更新这次的生成快照（只动没有导出目录的生成记录），
+   * 让后来补生成的书评也能在历史里复现；没有生成记录时补一条。
+   */
+  function updateForumHistory(style: string, material: ForumMaterial): void {
+    const book = cfg.export.book.trim()
+    const sourceHash = hashSourceText(text.value)
+    const idx = exportHistory.value.findIndex(
+      (h) =>
+        h.form === 'forum' &&
+        h.style === style &&
+        !h.outDir &&
+        workNameOf(h) === book &&
+        sourceHashOf(h) === sourceHash,
+    )
+    if (idx < 0) {
+      recordForumGeneration(style, material)
+      return
+    }
+    const entry = exportHistory.value[idx]
+    exportHistory.value = exportHistory.value.map((h, i) =>
+      i === idx
+        ? { ...entry, forum: JSON.parse(JSON.stringify(material)) as ForumMaterial }
+        : h,
+    )
+    persistHistory()
+  }
+
+  /** 材料改动后自动回写历史快照（包括右侧背景图参数与编辑器里的即时修改）。 */
+  let forumHistoryTimer: number | undefined
+  watch(
+    forumMaterial,
+    (m) => {
+      if (!m) return
+      if (forumHistoryTimer !== undefined) clearTimeout(forumHistoryTimer)
+      forumHistoryTimer = window.setTimeout(() => {
+        forumHistoryTimer = undefined
+        const current = forumMaterial.value
+        if (current) updateForumHistory(textStyle.value, current)
+      }, 600)
+    },
+    { deep: true },
+  )
+
   /** 导出成功后记录一条快照（供「历史记录」一键复现）。 */
   function recordHistory(pages: number, outDir: string, sizeLabel = '', bookOverride?: string): void {
     const entry: HistoryEntry = {
@@ -1404,8 +1689,21 @@ export const useAppStore = defineStore('app', () => {
       outDir,
       book: bookOverride ?? cfg.export.book,
       channel: cfg.channel.name,
-      // 存的是这次真正导出的正文（可能是优化结果），恢复时才能复现
-      text: activeText.value.slice(0, HISTORY_TEXT_LIMIT),
+      form: outputForm.value,
+      style: textStyle.value,
+      // 存的是这次真正导出的正文（可能是优化结果），恢复时才能复现；
+      // 论坛快照存原文，材料单独存，恢复后才能继续重新生成
+      text: (outputForm.value === 'forum' ? text.value : activeText.value).slice(
+        0,
+        HISTORY_TEXT_LIMIT,
+      ),
+      // 分组键用作品名 + 原文全文哈希：图文即使用了风格改写，也能和同源帖子合并
+      sourceText: text.value.slice(0, HISTORY_TEXT_LIMIT),
+      sourceHash: hashSourceText(text.value),
+      forum:
+        outputForm.value === 'forum' && forumMaterial.value
+          ? (JSON.parse(JSON.stringify(forumMaterial.value)) as ForumMaterial)
+          : undefined,
       bgPath: bgPath.value,
       bgName: bgName.value,
       // 快照含封面图/字体路径：本机数据，复现时免去重选
@@ -1416,6 +1714,7 @@ export const useAppStore = defineStore('app', () => {
     const configKey = JSON.stringify(entry.config)
     const dup = exportHistory.value.find(
       (h) =>
+        (h.form ?? 'text') === (entry.form ?? 'text') &&
         h.book === entry.book &&
         h.text === entry.text &&
         h.bgPath === entry.bgPath &&
@@ -1434,6 +1733,11 @@ export const useAppStore = defineStore('app', () => {
     if (entry.config) mergeConfig(JSON.parse(JSON.stringify(entry.config)))
     // 快照里已经是当时导出的正文，按原文恢复，避免被当前风格缓存劫持
     setSourceText(entry.text)
+    outputForm.value = entry.form ?? 'text'
+    textStyle.value = entry.style ?? ORIGINAL_STYLE
+    if (entry.form === 'forum' && entry.forum) {
+      forumMaterials[entry.style ?? ORIGINAL_STYLE] = entry.forum
+    }
     if (entry.bgPath) {
       await setBackground(entry.bgPath)
     } else {
@@ -1444,6 +1748,13 @@ export const useAppStore = defineStore('app', () => {
 
   function removeHistory(id: string): void {
     exportHistory.value = exportHistory.value.filter((h) => h.id !== id)
+    persistHistory()
+  }
+
+  /** 删除一条分组下的全部快照（图文 + 帖子），一次写盘。 */
+  function removeHistoryGroup(ids: string[]): void {
+    const set = new Set(ids)
+    exportHistory.value = exportHistory.value.filter((h) => !set.has(h.id))
     persistHistory()
   }
 
@@ -1602,6 +1913,11 @@ export const useAppStore = defineStore('app', () => {
     activeText,
     textStyle,
     styleTexts,
+    outputForm,
+    forumMaterials,
+    forumMaterial,
+    forumLoading,
+    setForumResult,
     bgPath,
     bgName,
     bgInfo,
@@ -1703,8 +2019,12 @@ export const useAppStore = defineStore('app', () => {
     removeOverlay,
     // 历史任务（N-06）
     exportHistory,
+    historyGroups,
     restoreHistory,
+    recordForumGeneration,
+    updateForumHistory,
     removeHistory,
+    removeHistoryGroup,
     clearHistory,
     chooseAndImportFont,
     deleteFont,

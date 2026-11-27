@@ -9,6 +9,7 @@ import {
 } from './background'
 import { drawMask } from './masks'
 import { drawContentText, drawCoverText } from './textPainter'
+import { drawForumPage } from './forum'
 import { drawOverlays } from './overlay'
 import { pageCanvasSize } from '../core/pageCanvas'
 
@@ -34,6 +35,10 @@ export interface RenderContext {
   coverImages?: Map<string, BackgroundSource>
   /** 引导元素图片缓存，key 为文件绝对路径 */
   overlayImages?: Map<string, BackgroundSource>
+  /** 论坛发帖人头像（本机图片），未设置时为 null */
+  forumAvatar?: BackgroundSource | null
+  /** 论坛正文背景图（本机图片），未设置时为 null */
+  forumBg?: BackgroundSource | null
   /** 正在生成 AI 封面的封面 id；这些封面整页画占位图 */
   generatingCovers?: Set<string>
 }
@@ -97,6 +102,15 @@ export class CanvasRenderer {
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
+
+    // 论坛页是独立的知乎版式：白底、无背景图、无蒙版。
+    // 直接交给 drawForumPage，跳过下面的背景/蒙版/封面分支。
+    if (page.kind === 'forum') {
+      drawForumPage(ctx, page, cfg, geo, rc.forumAvatar, rc.forumBg)
+      drawOverlays(ctx, cfg, page.kind, rc.overlayImages)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      return
+    }
 
     const cover = this.resolveCover(page, cfg)
 
@@ -198,7 +212,7 @@ export class CanvasRenderer {
     // 生成中的占位封面压在蒙版之上，进度文案保持可读；封面文字与引导元素照常叠上
     if (generating) drawGeneratingPlaceholder(ctx, logicalW, logicalH)
 
-    // 4) 文字
+    // 4) 文字（论坛页已在上方提前返回）
     if (cover) {
       drawCoverText(ctx, page, pageCfg, cover)
     } else {

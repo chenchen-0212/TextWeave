@@ -148,6 +148,24 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// ValidateLLM 只校验文本模型，供论坛帖子体复用同一组连接配置。
+func (c *Config) ValidateLLM() error {
+	missing := []string{}
+	if strings.TrimSpace(c.LLM.BaseURL) == "" {
+		missing = append(missing, "文本模型基础 URL")
+	}
+	if strings.TrimSpace(c.LLM.APIKey) == "" {
+		missing = append(missing, "文本模型 API Key")
+	}
+	if strings.TrimSpace(c.LLM.Model) == "" {
+		missing = append(missing, "文本模型名称")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("请先配置 %s", strings.Join(missing, "、"))
+	}
+	return nil
+}
+
 // ValidateOptimize 只校验文本优化模型，不影响封面生成用的 Validate。
 func (c *Config) ValidateOptimize() error {
 	missing := []string{}

@@ -67,8 +67,8 @@ function quickSaveTemplate(): void {
       <button class="btn" type="button" @click="store.chooseBackground()">导入背景图</button>
       <button class="btn" type="button" @click="store.importTextFile()">导入文本</button>
       <button class="btn" type="button" @click="openPanel = 'history'">
-        历史记录<span v-if="store.exportHistory.length" class="tb-badge">{{
-          store.exportHistory.length
+        历史记录<span v-if="store.historyGroups.length" class="tb-badge">{{
+          store.historyGroups.length
         }}</span>
       </button>
       <button class="btn" type="button" @click="openPanel = 'queue'">
@@ -123,7 +123,7 @@ function quickSaveTemplate(): void {
     <ModalDialog
       v-if="openPanel === 'history'"
       title="历史记录"
-      :subtitle="`${store.exportHistory.length} 条 · 导出成功后自动存档`"
+      :subtitle="`${store.historyGroups.length} 条 · 作品名 + 原文哈希合并存档`"
       @close="openPanel = null"
     >
       <HistoryPanel @restored="openPanel = null" />
@@ -140,8 +140,8 @@ function quickSaveTemplate(): void {
 
     <ModalDialog
       v-else-if="openPanel === 'ailog'"
-      title="AI 生图日志"
-      :subtitle="`${ai.logs.length} 条 · 提示词 / 请求配置 / 生成图片`"
+      title="AI 生成日志"
+      :subtitle="`${ai.logs.length} 条 · 图片生成 / 帖子生成`"
       @close="openPanel = null"
     >
       <AILogPanel />

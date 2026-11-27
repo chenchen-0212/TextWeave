@@ -2,27 +2,43 @@
    文织 TextWeave · 设计系统
    ============================================================ */
 
+/* 浅色主题：对齐 VSCode Light+ 的中性灰阶与蓝色强调色 */
 :root {
-  --bg: #eef0f4;
+  color-scheme: light;
+
+  --bg: #f3f3f3;
   --panel: #ffffff;
-  --panel-alt: #f7f8fa;
-  --panel-sunken: #f0f2f5;
-  --border: #e0e3e8;
-  --border-strong: #cbd0d8;
+  --panel-alt: #f8f8f8;
+  --panel-sunken: #f0f0f0;
+  --border: #e5e5e5;
+  --border-strong: #cecece;
 
-  --text: #1f2329;
-  --text-2: #5b6371;
-  --text-3: #8c94a1;
+  --text: #1f1f1f;
+  --text-2: #616161;
+  --text-3: #8b8b8b;
 
-  --accent: #2b6cf6;
-  --accent-soft: #e8f0ff;
-  --accent-hover: #1f5ad9;
-  --danger: #d94848;
+  --accent: #007acc;
+  --accent-text: #007acc;
+  --accent-soft: #e6f2fa;
+  --accent-hover: #005f9e;
+  --on-accent: #ffffff;
+  --accent-ring: rgba(0, 122, 204, 0.16);
+
+  --danger: #c72e2e;
+  --danger-border: #f0c4c4;
   --danger-soft: #fdecec;
-  --success: #1a9e6a;
+  --danger-text: #9c2e2e;
+  --success: #16825d;
   --success-soft: #e6f6ef;
-  --warn: #c98a13;
+  --success-text: #14724d;
+  --warn: #b8860b;
   --warn-soft: #fdf5e3;
+  --warn-text: #8a6210;
+  --info-text: #1a4fb0;
+
+  --scrollbar-thumb: #cdd2da;
+  --scrollbar-thumb-hover: #b3bac5;
+  --mask: rgba(16, 24, 40, 0.38);
 
   --radius: 10px;
   --radius-sm: 6px;
@@ -33,6 +49,48 @@
   --statusbar-h: 30px;
   --left-w: 320px;
   --right-w: 336px;
+}
+
+/* 深色主题：对齐 VSCode Dark+ 的编辑器灰阶与蓝色强调色 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #181818;
+  --panel: #1f1f1f;
+  --panel-alt: #252526;
+  --panel-sunken: #181818;
+  --border: #3c3c3c;
+  --border-strong: #555555;
+
+  --text: #d4d4d4;
+  --text-2: #b0b0b0;
+  --text-3: #858585;
+
+  --accent: #0e639c;
+  --accent-text: #4daafc;
+  --accent-soft: #14395a;
+  --accent-hover: #1682c4;
+  --on-accent: #ffffff;
+  --accent-ring: rgba(77, 170, 252, 0.25);
+
+  --danger: #f14c4c;
+  --danger-border: #7a3333;
+  --danger-soft: #4a1f1f;
+  --danger-text: #ff9a9a;
+  --success: #4ec9b0;
+  --success-soft: #1e3b36;
+  --success-text: #8ee0ce;
+  --warn: #cca700;
+  --warn-soft: #433c1a;
+  --warn-text: #e8c94a;
+  --info-text: #9cdcfe;
+
+  --scrollbar-thumb: #4a4a4a;
+  --scrollbar-thumb-hover: #5f5f5f;
+  --mask: rgba(0, 0, 0, 0.62);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.6);
 }
 
 * {
@@ -72,13 +130,13 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cdd2da;
+  background: var(--scrollbar-thumb);
   border-radius: 5px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b3bac5;
+  background: var(--scrollbar-thumb-hover);
   background-clip: content-box;
 }
 
@@ -175,7 +233,7 @@ body {
 
 .btn:hover:not(:disabled) {
   background: var(--panel-alt);
-  border-color: #b6bcc6;
+  border-color: var(--border-strong);
 }
 
 .btn:active:not(:disabled) {
@@ -190,7 +248,7 @@ body {
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn.primary:hover:not(:disabled) {
@@ -216,7 +274,7 @@ body {
 
 .btn.danger {
   color: var(--danger);
-  border-color: #f0c4c4;
+  border-color: var(--danger-border);
 }
 
 .btn.danger:hover:not(:disabled) {
@@ -288,7 +346,7 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(43, 108, 246, 0.12);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 input[type='number'] {
@@ -334,9 +392,9 @@ input[type='range']::-webkit-slider-thumb {
   height: 13px;
   margin-top: -5px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--panel);
   border: 1.5px solid var(--accent);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--shadow);
 }
 
 input[type='range']:disabled::-webkit-slider-thumb {
@@ -572,7 +630,7 @@ textarea.content-input {
 }
 
 .input-stats .strong {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
 }
 
@@ -605,7 +663,7 @@ textarea.content-input {
   box-shadow: var(--shadow-lg);
   border-radius: 4px;
   overflow: hidden;
-  background: #fff;
+  background: var(--panel);
   line-height: 0;
 }
 
@@ -692,7 +750,7 @@ textarea.content-input {
   width: 100%;
   display: block;
   border-radius: 3px;
-  background: #ddd;
+  background: var(--panel-sunken);
 }
 
 .thumb .idx {
@@ -792,22 +850,22 @@ textarea.content-input {
 
 .notice.warn {
   background: var(--warn-soft);
-  color: #8a6210;
+  color: var(--warn-text);
 }
 
 .notice.error {
   background: var(--danger-soft);
-  color: #9c2e2e;
+  color: var(--danger-text);
 }
 
 .notice.success {
   background: var(--success-soft);
-  color: #14724d;
+  color: var(--success-text);
 }
 
 .notice.info {
   background: var(--accent-soft);
-  color: #1a4fb0;
+  color: var(--info-text);
 }
 
 /* ------------------------------------------------------------ 进度条 */
@@ -883,8 +941,8 @@ textarea.content-input {
 }
 
 .font-item .tag.user {
-  color: var(--accent);
-  border-color: #bcd2fb;
+  color: var(--accent-text);
+  border-color: var(--accent);
   background: var(--accent-soft);
 }
 
@@ -1146,8 +1204,8 @@ textarea.content-input {
 }
 
 .cover-tag.own {
-  color: var(--accent);
-  border-color: #bcd2fb;
+  color: var(--accent-text);
+  border-color: var(--accent);
   background: var(--accent-soft);
 }
 
@@ -1210,4 +1268,39 @@ textarea.content-input {
 .grow {
   flex: 1;
   min-width: 0;
+}
+
+/* ------------------------------------------------------------ 轻提示跟随主题 */
+
+.Vue-Toastification__toast {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.Vue-Toastification__toast--success {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.Vue-Toastification__toast--error {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.Vue-Toastification__toast--warning {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.Vue-Toastification__toast--info {
+  background: var(--accent-soft);
+  color: var(--info-text);
+}
+
+.Vue-Toastification__progress-bar {
+  background: var(--accent);
+}
+
+.Vue-Toastification__close-button {
+  color: var(--text-3);
 }

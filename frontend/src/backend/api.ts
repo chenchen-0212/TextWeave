@@ -17,6 +17,7 @@ import {
   CancelCover,
   ConfigDir,
   GenerateCover,
+  GetUITheme,
   ImportFont,
   ListFonts,
   LoadAIConfig,
@@ -39,6 +40,7 @@ import {
   SaveAIConfig,
   SaveConfig,
   SaveImage,
+  SetUITheme,
   SaveZip,
   WriteCache,
   WriteTextFile,
@@ -231,6 +233,23 @@ export async function loadConfig(): Promise<string> {
 
 export async function saveConfig(raw: string): Promise<void> {
   await SaveConfig(raw)
+}
+
+/** 界面主题存于本机 ui.json，Go 启动和前端切换共用同一份来源。 */
+export async function getUITheme(): Promise<string> {
+  try {
+    return (await GetUITheme()) || 'light'
+  } catch {
+    return 'light'
+  }
+}
+
+export async function setUITheme(mode: string): Promise<void> {
+  try {
+    await SetUITheme(mode)
+  } catch {
+    // 开发态没有绑定时静默降级为页面主题
+  }
 }
 
 /** 读取配置目录下的命名数据文件；文件不存在返回空字符串，读写错误抛出。 */

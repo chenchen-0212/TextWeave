@@ -273,7 +273,7 @@ function fmtDuration(ms?: number): string {
 
 .ai-log-thumb.forum {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 22px;
   font-weight: 700;
 }

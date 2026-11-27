@@ -6,6 +6,28 @@ import (
 	"testing"
 )
 
+func TestUIThemeRoundTrip(t *testing.T) {
+	baseDir = t.TempDir()
+	defer func() { baseDir = "" }()
+
+	if got := LoadUITheme(); got != "light" {
+		t.Fatalf("missing theme = %q, want light", got)
+	}
+	for _, tc := range []struct{ in, want string }{
+		{"dark", "dark"},
+		{"system", "system"},
+		{"light", "light"},
+		{"bogus", "light"},
+	} {
+		if err := SaveUITheme(tc.in); err != nil {
+			t.Fatalf("SaveUITheme(%q): %v", tc.in, err)
+		}
+		if got := LoadUITheme(); got != tc.want {
+			t.Fatalf("LoadUITheme after %q = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestCacheRoundTrip(t *testing.T) {
 	baseDir = t.TempDir()
 	defer func() { baseDir = "" }()

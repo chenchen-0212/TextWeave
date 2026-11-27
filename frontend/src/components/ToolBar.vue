@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/config'
 import { useAIStore } from '../stores/ai'
 import { useQueueStore } from '../stores/queue'
 import { useTemplateStore } from '../stores/templates'
+import { useThemeStore, type ThemeMode } from '../stores/theme'
 import AIConfigDialog from './AIConfigDialog.vue'
 import AILogPanel from './AILogPanel.vue'
 import HistoryPanel from './HistoryPanel.vue'
@@ -16,6 +17,7 @@ const store = useAppStore()
 const ai = useAIStore()
 const queue = useQueueStore()
 const tpl = useTemplateStore()
+const ui = useThemeStore()
 
 /** 当前打开的弹窗；同一时间只开一个 */
 const openPanel = ref<'history' | 'queue' | 'ai' | 'ailog' | null>(null)
@@ -80,6 +82,17 @@ function quickSaveTemplate(): void {
 
     <div class="toolbar-group">
       <span v-if="store.rebuilding" class="muted" style="font-size: 11px">排版中…</span>
+      <select
+        id="ui-theme"
+        class="theme-select"
+        title="界面主题：浅色+ / 深色+ / 跟随系统"
+        :value="ui.mode"
+        @change="void ui.setMode(($event.target as HTMLSelectElement).value as ThemeMode)"
+      >
+        <option value="light">浅色+</option>
+        <option value="dark">深色+</option>
+        <option value="system">跟随系统</option>
+      </select>
       <button
         class="btn"
         type="button"
@@ -159,6 +172,18 @@ function quickSaveTemplate(): void {
 </template>
 
 <style scoped>
+.theme-select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
 .tb-badge {
   margin-left: 5px;
   padding: 0 5px;

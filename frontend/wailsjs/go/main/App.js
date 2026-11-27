@@ -22,6 +22,10 @@ export function GenerateCover(arg1, arg2) {
   return window['go']['main']['App']['GenerateCover'](arg1, arg2);
 }
 
+export function GetUITheme() {
+  return window['go']['main']['App']['GetUITheme']();
+}
+
 export function ImportFont(arg1) {
   return window['go']['main']['App']['ImportFont'](arg1);
 }
@@ -112,6 +116,10 @@ export function SaveImage(arg1, arg2, arg3) {
 
 export function SaveZip(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveZip'](arg1, arg2, arg3);
+}
+
+export function SetUITheme(arg1) {
+  return window['go']['main']['App']['SetUITheme'](arg1);
 }
 
 export function WriteCache(arg1, arg2) {

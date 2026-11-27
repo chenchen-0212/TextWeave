@@ -56,6 +56,23 @@ func appOptions(app *App) *options.App {
 			WindowIsTranslucent:  false,
 			DisableWindowIcon:    false,
 			ZoomFactor:           1.0,
+			Theme:                windows.SystemDefault,
+			// runtime 切主题只改沉浸式深色模式，部分 Windows 版本标题栏不会立刻重绘；
+			// 显式给出 DWM 颜色，配合 uitheme 的强制刷新确保标题栏即时跟随。
+			CustomTheme: &windows.ThemeSettings{
+				DarkModeTitleBar:           0x1F1F1F,
+				DarkModeTitleBarInactive:   0x181818,
+				DarkModeTitleText:          0xD4D4D4,
+				DarkModeTitleTextInactive:  0x858585,
+				DarkModeBorder:             0x3C3C3C,
+				DarkModeBorderInactive:     0x2B2B2B,
+				LightModeTitleBar:          0xFFFFFF,
+				LightModeTitleBarInactive:  0xF3F3F3,
+				LightModeTitleText:         0x1F1F1F,
+				LightModeTitleTextInactive: 0x616161,
+				LightModeBorder:            0xE5E5E5,
+				LightModeBorderInactive:    0xCECECE,
+			},
 		},
 
 		// macOS 专属配置

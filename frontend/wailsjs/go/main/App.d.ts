@@ -16,6 +16,8 @@ export function ConfigDir():Promise<string>;
 
 export function GenerateCover(arg1:string,arg2:aicover.Request):Promise<aicover.Result>;
 
+export function GetUITheme():Promise<string>;
+
 export function ImportFont(arg1:string):Promise<fonts.Entry>;
 
 export function ListFonts():Promise<Array<fonts.Entry>>;
@@ -61,6 +63,8 @@ export function SaveConfig(arg1:string):Promise<void>;
 export function SaveImage(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function SaveZip(arg1:string,arg2:string,arg3:Array<fsutil.ZipEntry>):Promise<string>;
+
+export function SetUITheme(arg1:string):Promise<void>;
 
 export function WriteCache(arg1:string,arg2:string):Promise<void>;
 

@@ -27,7 +27,7 @@ function statusColor(status?: string): string {
     case 'done':
       return 'var(--success, #2e9e6b)'
     case 'failed':
-      return '#c0392b'
+      return 'var(--danger, #c0392b)'
     case 'running':
       return 'var(--accent, #3a6df0)'
     default:
@@ -131,7 +131,7 @@ function statusColor(status?: string): string {
   margin-bottom: 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 6px);
-  background: var(--bg-2, transparent);
+  background: var(--panel-alt);
 }
 
 .queue-task.editing {
@@ -140,7 +140,7 @@ function statusColor(status?: string): string {
 }
 
 .editing-tag {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .queue-task .check-row {

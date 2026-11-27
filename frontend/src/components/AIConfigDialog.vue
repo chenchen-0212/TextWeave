@@ -153,12 +153,11 @@ async function save(): Promise<void> {
   min-height: 72px;
   padding: 6px 8px;
   border-radius: 6px;
-  background: var(--bg-2, #1b1e23);
-  color: inherit;
+  background: var(--panel-sunken);
+  color: var(--text-3);
   font: inherit;
   font-size: 12px;
   line-height: 1.55;
   resize: vertical;
-  color: #999
 }
 </style>

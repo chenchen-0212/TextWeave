@@ -99,6 +99,45 @@ func ReadCache(name string) (string, error) {
 	return string(raw), nil
 }
 
+// UI 主题模式：light / dark / system。
+const UIThemeFile = "ui.json"
+
+// LoadUITheme 读取界面主题；文件缺失或内容非法时回退浅色。
+func LoadUITheme() string {
+	raw, err := ReadCache(UIThemeFile)
+	if err != nil || raw == "" {
+		return "light"
+	}
+	var v struct {
+		Mode string `json:"mode"`
+	}
+	if json.Unmarshal([]byte(raw), &v) != nil {
+		return "light"
+	}
+	return normalizeUITheme(v.Mode)
+}
+
+// SaveUITheme 原子写入界面主题，供 Go 启动和前端切换共用。
+func SaveUITheme(mode string) error {
+	mode = normalizeUITheme(mode)
+	raw, err := json.Marshal(struct {
+		Mode string `json:"mode"`
+	}{Mode: mode})
+	if err != nil {
+		return err
+	}
+	return WriteCache(UIThemeFile, string(raw))
+}
+
+func normalizeUITheme(mode string) string {
+	switch mode {
+	case "dark", "system":
+		return mode
+	default:
+		return "light"
+	}
+}
+
 // WriteCache 以「临时文件 + 重命名」写入命名缓存文件，避免中途崩溃留下半个文件。
 func WriteCache(name string, raw string) error {
 	path := filepath.Join(MustDir(), filepath.Base(name))

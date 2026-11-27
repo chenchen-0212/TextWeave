@@ -20,6 +20,7 @@ import (
 	"textweave/internal/imageinfo"
 	"textweave/internal/picker"
 	"textweave/internal/pyexec"
+	"textweave/internal/uitheme"
 )
 
 // Version 应用版本号，随构建可注入。
@@ -43,6 +44,8 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	// 在窗口显示前按本机保存的偏好设置原生主题，避免标题栏先白后黑。
+	uitheme.Apply(ctx, config.LoadUITheme())
 
 	// 本地控制口：把外部 agent 的指令转成前端事件。
 	// 失败只打日志，核心渲染链路照常可用。
@@ -69,6 +72,20 @@ func (a *App) AgentReply(id string, payload string) error {
 		return agentapi.ErrNotStarted
 	}
 	a.agent.Respond(id, payload)
+	return nil
+}
+
+// ---------------------------------------------------------------- 界面主题
+
+// GetUITheme 返回本机保存的界面主题模式：light / dark / system。
+func (a *App) GetUITheme() string { return config.LoadUITheme() }
+
+// SetUITheme 保存界面主题并立即同步原生窗口外观。
+func (a *App) SetUITheme(mode string) error {
+	if err := config.SaveUITheme(mode); err != nil {
+		return err
+	}
+	uitheme.Apply(a.ctx, config.LoadUITheme())
 	return nil
 }
 

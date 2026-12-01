@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 
 import type {
+  ChatMaterial,
   CoverItem,
   Diagnostics,
   ExportSizeEntry,
@@ -31,6 +32,7 @@ import {
 import { buildLayout, type LayoutOutput } from '../core/layout'
 import { computeGeometry } from '../core/layout'
 import { buildForumLayout } from '../core/formLayout'
+import { buildChatLayout } from '../core/chatLayout'
 import { FontMetrics } from '../core/FontMetrics'
 import { countChars } from '../core/normalizer'
 import * as api from '../backend/api'
@@ -38,6 +40,7 @@ import { base64ToBlob } from '../utils/bytes'
 import { sanitizeConfig } from '../utils/templateCodec'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 import { forumCharCount, normalizeForumMaterial } from '../utils/forumMaterial'
+import { chatCharCount, normalizeChatMaterial } from '../utils/chatMaterial'
 import { joinDir, renderSubfolder } from '../utils/filename'
 import { notify as pushToast, type ToastKind } from '../utils/toast'
 import { ensureFontLoaded, waitForFonts } from '../utils/fontLoader'
@@ -124,6 +127,14 @@ export const useAppStore = defineStore('app', () => {
   const forumMaterial = computed<ForumMaterial | null>(() =>
     outputForm.value === 'forum' ? (forumMaterials[textStyle.value] ?? null) : null,
   )
+
+  /** 各风格的对话材料与生成态；键与 TEXT_STYLES 的 name 对齐 */
+  const chatMaterials = reactive<Record<string, ChatMaterial>>({})
+  const chatLoading = reactive<Record<string, boolean>>({})
+  /** 当前风格对应的对话材料；未选对话或还没生成时为 null */
+  const chatMaterial = computed<ChatMaterial | null>(() =>
+    outputForm.value === 'chat' ? (chatMaterials[textStyle.value] ?? null) : null,
+  )
   const bgPath = ref('')
   const bgName = ref('')
   const bgInfo = ref<ImageInfo | null>(null)
@@ -152,6 +163,23 @@ export const useAppStore = defineStore('app', () => {
   const forumAvatar = shallowRef<BackgroundSource | null>(null)
   /** 论坛正文背景图（本机图片）；空表示纯色主题底 */
   const forumBg = shallowRef<BackgroundSource | null>(null)
+
+  /** 对话头像位图缓存，key 为文件绝对路径（同一张图可被多个角色引用） */
+  const chatAvatarCache = shallowRef<Map<string, BackgroundSource>>(new Map())
+  /** 对话页背景图（本机图片）；空表示纯色主题底 */
+  const chatBg = shallowRef<BackgroundSource | null>(null)
+  /** 渲染用头像映射：角色名 → 位图；没解码成功的角色由渲染层用首字兜底 */
+  const chatAvatars = computed<Map<string, BackgroundSource>>(() => {
+    const out = new Map<string, BackgroundSource>()
+    const m = chatMaterial.value
+    if (!m) return out
+    const cache = chatAvatarCache.value
+    for (const [name, path] of Object.entries(m.avatars)) {
+      const src = path ? cache.get(path) : undefined
+      if (src) out.set(name, src)
+    }
+    return out
+  })
 
   /** 正在生成 AI 封面的封面 id。渲染画占位图、导出据此拦截。 */
   const generatingCovers = shallowRef<Set<string>>(new Set())
@@ -220,11 +248,11 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 派生
 
-  const charCount = computed(() =>
-    outputForm.value === 'forum'
-      ? forumCharCount(forumMaterial.value)
-      : countChars(activeText.value),
-  )
+  const charCount = computed(() => {
+    if (outputForm.value === 'forum') return forumCharCount(forumMaterial.value)
+    if (outputForm.value === 'chat') return chatCharCount(chatMaterial.value)
+    return countChars(activeText.value)
+  })
   const totalPages = computed(() => pages.value.length)
   const current = computed<Page | null>(() => pages.value[currentPage.value] ?? null)
   const hasContent = computed(() => pages.value.length > 0)
@@ -263,6 +291,9 @@ export const useAppStore = defineStore('app', () => {
       forumAvatar: forumAvatar.value,
       // 论坛正文背景图
       forumBg: forumBg.value,
+      // 对话头像与对话页背景图
+      chatAvatars: chatAvatars.value,
+      chatBg: chatBg.value,
     }
   })
 
@@ -338,6 +369,98 @@ export const useAppStore = defineStore('app', () => {
     { immediate: true },
   )
 
+  let chatBgToken = 0
+
+  /** 对话页背景图换路径时重新解码；失败就退回纯色主题底。 */
+  async function syncChatBg(path: string): Promise<void> {
+    const token = ++chatBgToken
+    const prev = chatBg.value
+    chatBg.value = null
+    if (prev) (prev.image as ImageBitmap).close?.()
+    if (!path) {
+      if (token === chatBgToken) cfgVersion.value++
+      return
+    }
+
+    try {
+      const info = await api.probeImage(path)
+      if (!info) throw new Error('无法识别的背景图片')
+      const b64 = await api.readFileBase64(path)
+      if (!b64) throw new Error('读取背景图失败')
+      const bitmap = await createImageBitmap(base64ToBlob(b64, info.mime))
+      if (token !== chatBgToken) {
+        bitmap.close?.()
+        return
+      }
+      chatBg.value = { image: bitmap, width: info.width, height: info.height }
+    } catch {
+      // 图片被删/格式不支持：保持 null，渲染层只画主题底色
+    }
+    if (token === chatBgToken) cfgVersion.value++
+  }
+
+  let chatAvatarToken = 0
+
+  /**
+   * 同步对话头像位图。
+   *
+   * 按路径去重解码：换一个角色头像不会重解其他角色的图；不再被引用的位图
+   * 立即释放。解码失败的角色保持缺失，渲染层用昵称首字兜底，不中断排版。
+   */
+  async function syncChatAvatars(): Promise<void> {
+    const m = chatMaterial.value
+    const paths = new Set(
+      m ? Object.values(m.avatars).filter((p): p is string => Boolean(p)) : [],
+    )
+    const token = ++chatAvatarToken
+    const prev = chatAvatarCache.value
+    const next = new Map<string, BackgroundSource>()
+    for (const [path, src] of prev) {
+      if (paths.has(path)) next.set(path, src)
+      else (src.image as ImageBitmap).close?.()
+    }
+    chatAvatarCache.value = next
+
+    const missing = [...paths].filter((p) => !next.has(p))
+    await Promise.all(
+      missing.map(async (path) => {
+        try {
+          const info = await api.probeImage(path)
+          if (!info) return
+          const b64 = await api.readFileBase64(path)
+          if (!b64) return
+          const bitmap = await createImageBitmap(base64ToBlob(b64, info.mime))
+          if (token !== chatAvatarToken) {
+            bitmap.close?.()
+            return
+          }
+          const cur = chatAvatarCache.value
+          cur.set(path, { image: bitmap, width: info.width, height: info.height })
+          chatAvatarCache.value = new Map(cur)
+        } catch {
+          // 图片被删/格式不支持：留给首字头像
+        }
+      }),
+    )
+    if (token === chatAvatarToken) cfgVersion.value++
+  }
+
+  watch(
+    () => chatMaterial.value?.avatars ?? {},
+    () => {
+      void syncChatAvatars()
+    },
+    { deep: true, immediate: true },
+  )
+
+  watch(
+    () => chatMaterial.value?.background?.path ?? '',
+    (path) => {
+      void syncChatBg(path)
+    },
+    { immediate: true },
+  )
+
   /** 预计张数（用于输入阶段的即时反馈）。 */
   const estimateLabel = computed(() => {
     if (charCount.value === 0) return '尚无内容'
@@ -405,9 +528,9 @@ export const useAppStore = defineStore('app', () => {
    * 预览重排与多尺寸导出都必须走这里，避免两条链路各用一套口径。
    */
   function layoutFor(config: StyleConfig, m: FontMetrics): LayoutOutput {
-    return outputForm.value === 'forum'
-      ? buildForumLayout(forumMaterial.value, config, m)
-      : buildLayout(activeText.value, config, m)
+    if (outputForm.value === 'forum') return buildForumLayout(forumMaterial.value, config, m)
+    if (outputForm.value === 'chat') return buildChatLayout(chatMaterial.value, config, m)
+    return buildLayout(activeText.value, config, m)
   }
 
   async function rebuild(): Promise<void> {
@@ -503,7 +626,7 @@ export const useAppStore = defineStore('app', () => {
   )
 
   watch(
-    [activeText, outputForm, forumMaterial],
+    [activeText, outputForm, forumMaterial, chatMaterial],
     () => {
       scheduleRebuild()
     },
@@ -958,11 +1081,19 @@ export const useAppStore = defineStore('app', () => {
     }
     for (const key of Object.keys(forumMaterials)) delete forumMaterials[key]
     for (const key of Object.keys(forumLoading)) delete forumLoading[key]
+    for (const key of Object.keys(chatMaterials)) delete chatMaterials[key]
+    for (const key of Object.keys(chatLoading)) delete chatLoading[key]
   }
 
   /** 写回论坛材料（生成结果或用户编辑），替换引用以触发重排。 */
   function setForumResult(style: string, material: ForumMaterial): void {
     forumMaterials[style] = material
+    scheduleRebuild(0)
+  }
+
+  /** 写回对话材料（生成结果或用户编辑），替换引用以触发重排。 */
+  function setChatResult(style: string, material: ChatMaterial): void {
+    chatMaterials[style] = material
     scheduleRebuild(0)
   }
 
@@ -1110,7 +1241,11 @@ export const useAppStore = defineStore('app', () => {
       exportError.value = '论坛素材还没生成，请先选择风格生成'
       return
     }
-    if (!activeText.value.trim() && outputForm.value !== 'forum') {
+    if (outputForm.value === 'chat' && !chatMaterial.value) {
+      exportError.value = '对话素材还没生成，请先选择风格生成'
+      return
+    }
+    if (!activeText.value.trim() && outputForm.value === 'text') {
       exportError.value = '没有可导出的页面，请先输入文本'
       return
     }
@@ -1169,6 +1304,10 @@ export const useAppStore = defineStore('app', () => {
           background: bgSource,
           coverImages: coverImages.value,
           overlayImages: overlayImages.value,
+          forumAvatar: forumAvatar.value,
+          forumBg: forumBg.value,
+          chatAvatars: chatAvatars.value,
+          chatBg: chatBg.value,
         }
         const outDir = resolveOutDir(job.size.label)
         const result = await exportPages({
@@ -1468,6 +1607,8 @@ export const useAppStore = defineStore('app', () => {
     style?: string
     /** 论坛材料快照（仅 form==='forum'） */
     forum?: ForumMaterial
+    /** 对话材料快照（仅 form==='chat'） */
+    chat?: ChatMaterial
     /** 背景图路径 */
     bgPath: string
     bgName: string
@@ -1496,6 +1637,9 @@ export const useAppStore = defineStore('app', () => {
     const it = (raw ?? {}) as Partial<HistoryEntry>
     if (typeof it.id !== 'string' || !it.id) return null
     const forum = it.form === 'forum' ? normalizeForumMaterial(it.forum) : null
+    const chat = it.form === 'chat' ? normalizeChatMaterial(it.chat) : null
+    // 材料缺失/损坏的对话快照退化为图文，避免复现出空白页
+    const form: OutputForm = forum ? 'forum' : chat ? 'chat' : 'text'
     const text = typeof it.text === 'string' ? it.text.slice(0, HISTORY_TEXT_LIMIT) : ''
     // 旧数据没有 sourceText：退回当时存的正文（论坛快照存的就是原文）
     const sourceText =
@@ -1517,9 +1661,10 @@ export const useAppStore = defineStore('app', () => {
       text,
       sourceText,
       sourceHash,
-      form: forum ? 'forum' : 'text',
+      form,
       style: typeof it.style === 'string' ? it.style : ORIGINAL_STYLE,
       forum: forum ?? undefined,
+      chat: chat ?? undefined,
       bgPath: typeof it.bgPath === 'string' ? it.bgPath : '',
       bgName: typeof it.bgName === 'string' ? it.bgName : '',
       config: it.config && typeof it.config === 'object' ? it.config : undefined,
@@ -1641,6 +1786,87 @@ export const useAppStore = defineStore('app', () => {
     persistHistory()
   }
 
+  /** 对话生成成功后存档，历史记录里可直接复现这份材料。 */
+  function recordChatGeneration(style: string, material: ChatMaterial): void {
+    const sourceText = text.value.slice(0, HISTORY_TEXT_LIMIT)
+    const sourceHash = hashSourceText(text.value)
+    const entry: HistoryEntry = {
+      id: `his-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: Date.now(),
+      pages: 0,
+      sizeLabel: '',
+      outDir: '',
+      book: cfg.export.book,
+      channel: cfg.channel.name,
+      text: sourceText,
+      sourceText,
+      sourceHash,
+      form: 'chat',
+      style,
+      chat: JSON.parse(JSON.stringify(material)) as ChatMaterial,
+      bgPath: bgPath.value,
+      bgName: bgName.value,
+      config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
+    }
+    // 同一作品 + 同一风格只保留最新一次生成快照
+    const key = historyKeyOf(entry)
+    const same = exportHistory.value.find(
+      (h) =>
+        h.form === 'chat' &&
+        !h.outDir &&
+        h.style === style &&
+        historyKeyOf(h) === key,
+    )
+    exportHistory.value = [
+      entry,
+      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
+    ]
+    persistHistory()
+  }
+
+  /**
+   * 对话材料改动后更新历史快照（编辑器里的即时修改也会走到这里）；
+   * 没有生成记录时补一条，避免用户改了内容却在历史里找不到。
+   */
+  function updateChatHistory(style: string, material: ChatMaterial): void {
+    const book = cfg.export.book.trim()
+    const sourceHash = hashSourceText(text.value)
+    const idx = exportHistory.value.findIndex(
+      (h) =>
+        h.form === 'chat' &&
+        h.style === style &&
+        !h.outDir &&
+        workNameOf(h) === book &&
+        sourceHashOf(h) === sourceHash,
+    )
+    if (idx < 0) {
+      recordChatGeneration(style, material)
+      return
+    }
+    const entry = exportHistory.value[idx]
+    exportHistory.value = exportHistory.value.map((h, i) =>
+      i === idx
+        ? { ...entry, chat: JSON.parse(JSON.stringify(material)) as ChatMaterial }
+        : h,
+    )
+    persistHistory()
+  }
+
+  let chatHistoryTimer: number | undefined
+  watch(
+    chatMaterial,
+    (m) => {
+      if (!m) return
+      if (chatHistoryTimer !== undefined) clearTimeout(chatHistoryTimer)
+      chatHistoryTimer = window.setTimeout(() => {
+        chatHistoryTimer = undefined
+        const current = chatMaterial.value
+        if (current) updateChatHistory(textStyle.value, current)
+      }, 600)
+    },
+    { deep: true },
+  )
+
   /**
    * 编辑保存后更新这次的生成快照（只动没有导出目录的生成记录），
    * 让后来补生成的书评也能在历史里复现；没有生成记录时补一条。
@@ -1698,8 +1924,8 @@ export const useAppStore = defineStore('app', () => {
       form: outputForm.value,
       style: textStyle.value,
       // 存的是这次真正导出的正文（可能是优化结果），恢复时才能复现；
-      // 论坛快照存原文，材料单独存，恢复后才能继续重新生成
-      text: (outputForm.value === 'forum' ? text.value : activeText.value).slice(
+      // 论坛 / 对话快照存原文，材料单独存，恢复后才能继续重新生成
+      text: (outputForm.value === 'text' ? activeText.value : text.value).slice(
         0,
         HISTORY_TEXT_LIMIT,
       ),
@@ -1709,6 +1935,10 @@ export const useAppStore = defineStore('app', () => {
       forum:
         outputForm.value === 'forum' && forumMaterial.value
           ? (JSON.parse(JSON.stringify(forumMaterial.value)) as ForumMaterial)
+          : undefined,
+      chat:
+        outputForm.value === 'chat' && chatMaterial.value
+          ? (JSON.parse(JSON.stringify(chatMaterial.value)) as ChatMaterial)
           : undefined,
       bgPath: bgPath.value,
       bgName: bgName.value,
@@ -1745,6 +1975,9 @@ export const useAppStore = defineStore('app', () => {
     textStyle.value = entry.style ?? ORIGINAL_STYLE
     if (entry.form === 'forum' && entry.forum) {
       forumMaterials[entry.style ?? ORIGINAL_STYLE] = entry.forum
+    }
+    if (entry.form === 'chat' && entry.chat) {
+      chatMaterials[entry.style ?? ORIGINAL_STYLE] = entry.chat
     }
     if (entry.bgPath) {
       await setBackground(entry.bgPath)
@@ -1931,6 +2164,10 @@ export const useAppStore = defineStore('app', () => {
     forumMaterial,
     forumLoading,
     setForumResult,
+    chatMaterials,
+    chatMaterial,
+    chatLoading,
+    setChatResult,
     bgPath,
     bgName,
     bgInfo,
@@ -2036,6 +2273,8 @@ export const useAppStore = defineStore('app', () => {
     restoreHistory,
     recordForumGeneration,
     updateForumHistory,
+    recordChatGeneration,
+    updateChatHistory,
     removeHistory,
     removeHistoryGroup,
     clearHistory,

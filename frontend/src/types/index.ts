@@ -537,6 +537,8 @@ export interface StyleConfig {
   overlay: OverlayConfig
   /** 论坛形式的版式配置 */
   forum: ForumConfig
+  /** 对话形式的版式配置 */
+  chat: ChatConfig
 }
 
 // ------------------------------------------------------------------ 输出形式
@@ -544,14 +546,15 @@ export interface StyleConfig {
 /**
  * 输出的版式类型。
  *
- * text 是原有的图文卡片；forum 是论坛帖子体（本期唯一新增的形式）。
- * 聊天记录体 / 朋友圈动态体后续追加，各自的材料结构不共用。
+ * text 是原有的图文卡片；forum 是论坛帖子体；chat 是对话体。
+ * 朋友圈动态体后续追加，各自的材料结构不共用。
  */
-export type OutputForm = 'text' | 'forum'
+export type OutputForm = 'text' | 'forum' | 'chat'
 
 export const OUTPUT_FORMS: ReadonlyArray<{ value: OutputForm; label: string }> = [
   { value: 'text', label: '图文' },
   { value: 'forum', label: '论坛帖子' },
+  { value: 'chat', label: '对话' },
 ]
 
 /** 一条读者书评：昵称 + 正文，不是回复楼主。 */
@@ -569,6 +572,53 @@ export interface ForumPadding {
   right: number
   bottom: number
   left: number
+}
+
+/**
+ * 帖子页背景颜色模板。
+ *
+ * 浅色/暗色主题各给一个色：同一模板在两套主题下都要能读，
+ * 只存一个颜色会在深色主题里变成白底黑字或黑底黑字。
+ */
+export interface ForumBgTemplate {
+  id: string
+  label: string
+  light: string
+  dark: string
+}
+
+/** 默认模板表示跟随主题（不覆盖页面底色） */
+export const DEFAULT_FORUM_BG = 'default'
+
+export const FORUM_BG_TEMPLATES: ReadonlyArray<ForumBgTemplate> = [
+  { id: DEFAULT_FORUM_BG, label: '跟随主题', light: '#FFFFFF', dark: '#121212' },
+  { id: 'paper', label: '纸白', light: '#FAFAF8', dark: '#17181A' },
+  { id: 'cream', label: '暖米', light: '#F7F1E6', dark: '#1E1B16' },
+  { id: 'mist', label: '雾蓝', light: '#EEF3F9', dark: '#141A22' },
+  { id: 'sage', label: '浅绿', light: '#EDF5EF', dark: '#121A15' },
+  { id: 'rose', label: '藕粉', light: '#FAF0F3', dark: '#1E1519' },
+]
+
+/**
+ * 取某个模板在指定主题下的页面底色。
+ * 返回 null 表示「跟随主题」，由渲染层用主题自带底色。
+ */
+export function forumBgColor(id: string, theme: ForumTheme): string | null {
+  if (id === DEFAULT_FORUM_BG) return null
+  const t = FORUM_BG_TEMPLATES.find((x) => x.id === id)
+  if (!t) return null
+  return theme === 'dark' ? t.dark : t.light
+}
+
+/**
+ * 帖子页最终底色：自定义颜色优先于模板，模板优先于主题默认。
+ *
+ * 自定义色只存一个值，浅色与暗色主题共用 —— 因此自定义时不再按主题换色，
+ * 文字对比度需要用户自己确认（面板里有提示）。
+ */
+export function forumPageBg(tone: string, custom: string, theme: ForumTheme): string | null {
+  if (custom) return custom
+  return forumBgColor(tone, theme)
 }
 
 /** 论坛形式的版式配置 */
@@ -592,6 +642,15 @@ export interface ForumConfig {
   siteInset: number
   /** 正文文字颜色；空串表示跟随浅色/暗色主题 */
   textColor: string
+  /** 页面背景颜色模板 id（见 FORUM_BG_TEMPLATES），default 表示跟随主题 */
+  backgroundTone: string
+  /** 自定义页面底色（#rrggbb）；非空时优先于模板，空串表示不启用 */
+  customBg: string
+  /**
+   * 背景色不透明度（0~1，默认 1）。
+   * 小于 1 时与主题自带底色混合：画布始终不透明，避免导出出现透明区域。
+   */
+  bgAlpha: number
 }
 
 /** 论坛正文背景图：参数与图文的正文背景一致，图片路径随材料走 */
@@ -670,6 +729,149 @@ export interface ForumBlock {
   meta?: string
 }
 
+// ------------------------------------------------------------------ 对话体
+
+export type ChatSide = 'left' | 'right' | 'system'
+
+/** 从原文提取的人物。role / voice 不参与绘制，只在编辑弹窗里展示与改稿参考。 */
+export interface ChatCharacter {
+  name: string
+  /** 身份或与主角的关系 */
+  role: string
+  /** 说话特征（称谓、句长、用词、口癖） */
+  voice: string
+}
+
+/** 从原文提取的关键事件，按原文先后排列。 */
+export interface ChatEvent {
+  summary: string
+  /** 参与者，顿号分隔 */
+  who: string
+}
+
+/**
+ * 一条消息。side 决定左右：right 是「本人」，left 是「对方」，
+ * system 是居中场景提示（如「三天后」）。author 只用昵称，不参与版式。
+ */
+export interface ChatMessage {
+  side: ChatSide
+  author: string
+  text: string
+  /** 气泡上方的时间戳；空串表示这一条不画 */
+  time: string
+  /** 已读标记，仅 right 侧且有值时绘制 */
+  read?: boolean
+}
+
+/** 对话材料，由模型返回并可在界面逐条修改。 */
+export interface ChatMaterial {
+  /** 会话标题（顶部标题栏） */
+  title: string
+  theme: ForumTheme
+  background: ForumBackground
+  characters: ChatCharacter[]
+  events: ChatEvent[]
+  messages: ChatMessage[]
+  /** 角色名 → 本机头像图片路径（空表示用昵称首字兜底） */
+  avatars: Record<string, string>
+}
+
+/** 对话页中的一条已测量消息：渲染层只按坐标画，不再 measureText。 */
+export interface ChatBlock {
+  side: ChatSide
+  author: string
+  lines: Line[]
+  fontSize: number
+  lineHeight: number
+  /** 气泡宽高（含内边距） */
+  bubbleW: number
+  bubbleH: number
+  /** 昵称/时间行高度，0 表示不画 */
+  headHeight: number
+  /** 昵称/时间/已读的字号（比气泡小一号） */
+  metaSize: number
+  /** 整块占高（含头部与块后留白） */
+  height: number
+  gapAfter: number
+  time?: string
+  read?: boolean
+  /** 长消息跨页拆开后的续块 */
+  continued?: boolean
+}
+
+/**
+ * 底部输入框的视觉状态。
+ * 导出图是静态的，没有真实指针，因此只保留能看见的三种状态：
+ * focus = 正在输入（描边高亮 + 光标），normal = 空闲，disabled = 不可发送。
+ */
+export type ChatInputState = 'focus' | 'normal' | 'disabled'
+
+export const CHAT_INPUT_STATES: ReadonlyArray<{ value: ChatInputState; label: string }> = [
+  { value: 'focus', label: '正在输入' },
+  { value: 'normal', label: '空闲' },
+  { value: 'disabled', label: '不可发送' },
+]
+
+/** 对话形式的版式配置。颜色字段空串表示跟随浅色/暗色主题。 */
+export interface ChatConfig {
+  padding: ForumPadding
+  fontSize: number
+  lineHeightRatio: number
+  bubbleRadius: number
+  bubblePadX: number
+  bubblePadY: number
+  /** 气泡最大宽度占可用宽的比例（0.3~0.95） */
+  bubbleMaxWidth: number
+  /** 消息间距（字号倍数） */
+  gapRatio: number
+  selfBubble: string
+  selfText: string
+  otherBubble: string
+  otherText: string
+  showAvatar: boolean
+  avatarSize: number
+  showName: boolean
+  showTime: boolean
+  showRead: boolean
+  showTitleBar: boolean
+  showStatusBar: boolean
+  showInputBar: boolean
+  /** 输入区行数（1~4）：高度随之变化，并参与可用高度计算 */
+  inputLines: number
+  inputState: ChatInputState
+  titleFontSize: number
+  titleColor: string
+}
+
+export function defaultChatConfig(): ChatConfig {
+  return {
+    padding: defaultForumPadding(),
+    fontSize: 44,
+    lineHeightRatio: 1.45,
+    bubbleRadius: 18,
+    bubblePadX: 24,
+    bubblePadY: 18,
+    bubbleMaxWidth: 0.72,
+    gapRatio: 0.5,
+    selfBubble: '',
+    selfText: '',
+    otherBubble: '',
+    otherText: '',
+    showAvatar: true,
+    avatarSize: 84,
+    showName: true,
+    showTime: true,
+    showRead: true,
+    showTitleBar: true,
+    showStatusBar: true,
+    showInputBar: true,
+    inputLines: 2,
+    inputState: 'focus',
+    titleFontSize: 38,
+    titleColor: '',
+  }
+}
+
 // ------------------------------------------------------------------ 布局树（core 层产出）
 
 export interface Line {
@@ -691,8 +893,16 @@ export interface Block {
 
 export interface Page {
   index: number
-  kind: 'cover' | 'content' | 'forum'
+  kind: 'cover' | 'content' | 'forum' | 'chat'
   blocks: Block[]
+  /** 仅对话页：已测量好的消息块 */
+  chatBlocks?: ChatBlock[]
+  /** 仅对话页：顶部标题栏文字；空串表示不画标题 */
+  chatTitle?: string
+  /** 仅对话页：页面主题 */
+  chatTheme?: ForumTheme
+  /** 仅对话页：页面背景图配置 */
+  chatBg?: ForumBackground
   /** 仅论坛页：已测量好的帖子块 */
   forumBlocks?: ForumBlock[]
   /** 仅论坛页：左上角页面标签；空串表示不画文字 */
@@ -1083,7 +1293,11 @@ export function defaultConfig(): StyleConfig {
       siteColor: '',
       siteInset: 0.05,
       textColor: '',
+      backgroundTone: DEFAULT_FORUM_BG,
+      customBg: '',
+      bgAlpha: 1,
     },
+    chat: defaultChatConfig(),
     text: {
       fontFamily: '',
       fontSource: 'system',

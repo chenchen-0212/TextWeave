@@ -22,6 +22,8 @@ import CoverCanvasParams from './components/params/CoverCanvasParams.vue'
 import BackgroundParams from './components/params/BackgroundParams.vue'
 import MaskParams from './components/params/MaskParams.vue'
 import TextParams from './components/params/TextParams.vue'
+import ChatParams from './components/params/ChatParams.vue'
+import ForumColorParams from './components/params/ForumColorParams.vue'
 import ConstraintParams from './components/params/ConstraintParams.vue'
 import CoverParams from './components/params/CoverParams.vue'
 import OverlayParams from './components/params/OverlayParams.vue'
@@ -121,8 +123,15 @@ onBeforeUnmount(() => {
             title="正文背景图"
             :target="store.forumMaterial?.background"
           />
+          <BackgroundParams
+            v-else-if="store.outputForm === 'chat' && store.chatMaterial?.background.path"
+            title="对话背景图"
+            :target="store.chatMaterial?.background"
+          />
+          <ForumColorParams v-if="store.outputForm === 'forum'" />
           <MaskParams v-if="store.outputForm === 'text'" />
-          <TextParams :mode="store.outputForm === 'forum' ? 'forum' : 'text'" />
+          <TextParams :mode="store.outputForm" />
+          <ChatParams v-if="store.outputForm === 'chat'" />
           <ConstraintParams v-if="store.outputForm === 'text'" />
           <CoverParams />
           <OverlayParams />

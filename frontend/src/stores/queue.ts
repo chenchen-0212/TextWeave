@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
-import type { ForumMaterial, OutputForm, StyleConfig } from '../types'
+import type { ChatMaterial, ForumMaterial, OutputForm, StyleConfig } from '../types'
 import { useAppStore } from './config'
 import { notify } from '../utils/toast'
 import { normalizeForumMaterial } from '../utils/forumMaterial'
+import { normalizeChatMaterial } from '../utils/chatMaterial'
 import { ORIGINAL_STYLE } from '../utils/textStyle'
 
 /**
@@ -45,6 +46,8 @@ export interface QueueTask {
   style?: string
   /** 论坛材料快照（仅 form==='forum'） */
   forum?: ForumMaterial
+  /** 对话材料快照（仅 form==='chat'） */
+  chat?: ChatMaterial
   /** 运行期状态，不持久化 */
   status?: QueueTaskStatus
   /** 运行期结果消息 */
@@ -63,6 +66,10 @@ function cloneForum(m: ForumMaterial | null | undefined): ForumMaterial | undefi
   return m ? (JSON.parse(JSON.stringify(m)) as ForumMaterial) : undefined
 }
 
+function cloneChat(m: ChatMaterial | null | undefined): ChatMaterial | undefined {
+  return m ? (JSON.parse(JSON.stringify(m)) as ChatMaterial) : undefined
+}
+
 function loadTasks(): QueueTask[] {
   try {
     const raw = localStorage.getItem(QUEUE_STORAGE_KEY)
@@ -72,6 +79,13 @@ function loadTasks(): QueueTask[] {
     return list.slice(0, MAX_TASKS).map((t) => {
       const it = (t ?? {}) as Partial<QueueTask>
       const cfg = it.config
+      // 材料坏掉的对话任务退回图文，避免复现出空白页
+      const form: OutputForm =
+        it.form === 'forum' && normalizeForumMaterial(it.forum)
+          ? 'forum'
+          : it.form === 'chat' && normalizeChatMaterial(it.chat)
+            ? 'chat'
+            : 'text'
       return {
         id: typeof it.id === 'string' && it.id ? it.id : makeTaskId(),
         name: typeof it.name === 'string' ? it.name.slice(0, 60) : '',
@@ -81,10 +95,10 @@ function loadTasks(): QueueTask[] {
         enabled: it.enabled !== false,
         // 样式只做粗筛，真正的合法性由 mergeConfig 的 sanitizeConfig 兜底
         config: cfg && typeof cfg === 'object' ? (cfg as StyleConfig) : undefined,
-        form: it.form === 'forum' && normalizeForumMaterial(it.forum) ? 'forum' : 'text',
+        form,
         style: typeof it.style === 'string' ? it.style : ORIGINAL_STYLE,
-        forum:
-          it.form === 'forum' ? (normalizeForumMaterial(it.forum) ?? undefined) : undefined,
+        forum: form === 'forum' ? (normalizeForumMaterial(it.forum) ?? undefined) : undefined,
+        chat: form === 'chat' ? (normalizeChatMaterial(it.chat) ?? undefined) : undefined,
       }
     })
   } catch {
@@ -125,6 +139,7 @@ export const useQueueStore = defineStore('queue', () => {
         form: t.form ?? 'text',
         style: t.style ?? ORIGINAL_STYLE,
         forum: t.forum,
+        chat: t.chat,
       }))
       localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(slim))
     } catch {
@@ -154,17 +169,19 @@ export const useQueueStore = defineStore('queue', () => {
       () => app.outputForm,
       () => app.textStyle,
       () => app.forumMaterial,
+      () => app.chatMaterial,
       () => app.cfg,
     ],
     () => {
       if (loading || !activeTaskId.value) return
       const t = tasks.value.find((it) => it.id === activeTaskId.value)
       if (!t) return
-      // 论坛存原文 + 材料；图文存当前生效正文（可能是素材优化结果）
+      // 论坛 / 对话存原文 + 材料；图文存当前生效正文（可能是素材优化结果）
       t.form = app.outputForm
       t.style = app.textStyle
-      t.text = (app.outputForm === 'forum' ? app.text : app.activeText).slice(0, MAX_TASK_TEXT)
+      t.text = (app.outputForm === 'text' ? app.activeText : app.text).slice(0, MAX_TASK_TEXT)
       t.forum = app.outputForm === 'forum' ? cloneForum(app.forumMaterial) : undefined
+      t.chat = app.outputForm === 'chat' ? cloneChat(app.chatMaterial) : undefined
       t.config = cloneConfig(app.cfg)
     },
     { deep: true },
@@ -196,6 +213,7 @@ export const useQueueStore = defineStore('queue', () => {
       form: partial?.form ?? 'text',
       style: partial?.style ?? ORIGINAL_STYLE,
       forum: cloneForum(partial?.forum),
+      chat: cloneChat(partial?.chat),
     }
     tasks.value.push(task)
     lastError.value = ''
@@ -212,10 +230,11 @@ export const useQueueStore = defineStore('queue', () => {
     const form = app.outputForm
     return addTask({
       name,
-      text: form === 'forum' ? app.text : app.activeText,
+      text: form === 'text' ? app.activeText : app.text,
       form,
       style: app.textStyle,
       forum: form === 'forum' ? cloneForum(app.forumMaterial) : undefined,
+      chat: form === 'chat' ? cloneChat(app.chatMaterial) : undefined,
       bgPath: app.bgPath,
       bgName: app.bgName,
     })
@@ -247,6 +266,9 @@ export const useQueueStore = defineStore('queue', () => {
       app.textStyle = task.style ?? ORIGINAL_STYLE
       if (app.outputForm === 'forum' && task.forum) {
         app.setForumResult(app.textStyle, cloneForum(task.forum) as ForumMaterial)
+      }
+      if (app.outputForm === 'chat' && task.chat) {
+        app.setChatResult(app.textStyle, cloneChat(task.chat) as ChatMaterial)
       }
       activeTaskId.value = id
       lastError.value = ''
@@ -351,6 +373,9 @@ export const useQueueStore = defineStore('queue', () => {
           app.textStyle = task.style ?? ORIGINAL_STYLE
           if (app.outputForm === 'forum' && task.forum) {
             app.setForumResult(app.textStyle, cloneForum(task.forum) as ForumMaterial)
+          }
+          if (app.outputForm === 'chat' && task.chat) {
+            app.setChatResult(app.textStyle, cloneChat(task.chat) as ChatMaterial)
           }
         } finally {
           loading = false

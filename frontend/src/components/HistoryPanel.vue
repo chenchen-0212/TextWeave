@@ -20,18 +20,22 @@ function formatTime(ts: number): string {
   return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-function formOf(entry: HistEntry): 'text' | 'forum' {
-  return entry.form === 'forum' ? 'forum' : 'text'
+type HistForm = 'text' | 'forum' | 'chat'
+
+function formOf(entry: HistEntry): HistForm {
+  return entry.form === 'forum' ? 'forum' : entry.form === 'chat' ? 'chat' : 'text'
 }
 
 /** 同一分组里每种形式只展示最新一次快照 */
-function latestOf(entries: HistEntry[], form: 'text' | 'forum'): HistEntry | null {
+function latestOf(entries: HistEntry[], form: HistForm): HistEntry | null {
   return entries.find((e) => formOf(e) === form) ?? null
 }
 
 function groupTitle(entries: HistEntry[]): string {
   const forum = latestOf(entries, 'forum')
   if (forum?.forum?.title) return forum.forum.title
+  const chat = latestOf(entries, 'chat')
+  if (chat?.chat?.title) return chat.chat.title
   const text = latestOf(entries, 'text')
   if (text?.book) return text.book
   if (text?.channel) return text.channel
@@ -69,6 +73,14 @@ function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; m
       meta: `${forum.forum?.comments.length ?? 0} 条书评 · ${formatTime(forum.ts)}`,
     })
   }
+  const chat = latestOf(entries, 'chat')
+  if (chat) {
+    out.push({
+      entry: chat,
+      label: `对话${chat.style ? ` · ${chat.style}` : ''}`,
+      meta: `${chat.chat?.messages.length ?? 0} 条消息 · ${formatTime(chat.ts)}`,
+    })
+  }
   return out
 }
 
@@ -80,12 +92,12 @@ function removeGroup(entries: HistEntry[]): void {
 <template>
   <div>
     <div class="field-hint" style="margin-left: 0">
-      历史按「作品名 + 原文全文哈希」分组：同一部作品的图文与帖子合并在一条记录里，分别复现。
+      历史按「作品名 + 原文全文哈希」分组：同一部作品的图文、帖子与对话合并在一条记录里，分别复现。
       作品名在右侧导出设置的「作品名 / 书名标签」里填写。
     </div>
 
     <div v-if="store.historyGroups.length === 0" class="field-hint" style="margin-left: 0">
-      暂无历史记录，完成一次导出或生成帖子后会出现在这里。
+      暂无历史记录，完成一次导出或生成帖子/对话后会出现在这里。
     </div>
 
     <div v-for="group in store.historyGroups" :key="group.key" class="his-item">

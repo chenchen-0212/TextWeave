@@ -12,7 +12,7 @@ import * as api from '../backend/api'
 import { useAppStore } from './config'
 import { pageCanvasSize } from '../core/pageCanvas'
 import { notify } from '../utils/toast'
-import { MAX_COVERS, type ForumComment, type ForumMaterial } from '../types'
+import { MAX_COVERS, type ChatMaterial, type ForumComment, type ForumMaterial } from '../types'
 import { ORIGINAL_STYLE, OUTPUT_RULE, TEXT_STYLES } from '../utils/textStyle'
 import { buildForumPrompt, FORUM_REVIEW_PROMPT } from '../utils/forumPrompt'
 import {
@@ -20,6 +20,8 @@ import {
   parseForumMaterial,
   parseForumReviews,
 } from '../utils/forumMaterial'
+import { buildChatPrompt } from '../utils/chatPrompt'
+import { chatCharCount, parseChatMaterial } from '../utils/chatMaterial'
 
 export interface AIConfig {
   llm: {
@@ -93,9 +95,24 @@ export interface AIForumLogEntry extends AILogBase {
   comments: AIForumLogComment[]
 }
 
-export type AILogEntry = AIImageLogEntry | AIForumLogEntry
+/** 一条对话生成日志：标题、风格、消息数、角色数与字数。 */
+export interface AIChatLogEntry extends AILogBase {
+  kind: 'chat'
+  title: string
+  style: string
+  endpoint: string
+  model: string
+  chars: number
+  messages: number
+  characters: number
+}
 
-type AILogDraft = Omit<AIImageLogEntry, 'id' | 'ts'> | Omit<AIForumLogEntry, 'id' | 'ts'>
+export type AILogEntry = AIImageLogEntry | AIForumLogEntry | AIChatLogEntry
+
+type AILogDraft =
+  | Omit<AIImageLogEntry, 'id' | 'ts'>
+  | Omit<AIForumLogEntry, 'id' | 'ts'>
+  | Omit<AIChatLogEntry, 'id' | 'ts'>
 
 /** 日志文件，存于应用数据目录；超过上限丢弃最旧的 */
 const LOG_FILE = 'ai-log.json'
@@ -315,6 +332,61 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   /**
+   * 生成指定风格的对话材料。
+   *
+   * 与论坛同构：防重入、同风格缓存短路、模型未配置就拦下并打开配置弹窗。
+   * 「原文」风格也调用模型——对话无法逐字复用原文，不存在原文短路。
+   */
+  async function generateChat(style: string, force = false): Promise<void> {
+    if (app.chatLoading[style]) return
+    if (!force && app.chatMaterials[style]) return
+
+    const article = app.text.trim()
+    if (!article) {
+      lastError.value = '请先在左侧输入正文'
+      return
+    }
+
+    await load()
+    if (!llmComplete()) {
+      lastError.value = '请先配置文本模型'
+      configOpen.value = true
+      return
+    }
+
+    app.chatLoading[style] = true
+    const startedAt = Date.now()
+    try {
+      const raw = await api.optimizeText(`chat:${style}`, {
+        article,
+        prompt: buildChatPrompt(style),
+        useLlm: true,
+      })
+      const durationMs = Date.now() - startedAt
+      const material: ChatMaterial = parseChatMaterial(raw)
+      app.setChatResult(style, material)
+      app.recordChatGeneration(style, material)
+      recordLog({
+        kind: 'chat',
+        title: material.title,
+        style,
+        endpoint: config.llm.baseUrl,
+        model: config.llm.model,
+        chars: chatCharCount(material),
+        messages: material.messages.length,
+        characters: material.characters.length,
+        durationMs,
+      })
+      app.notify('对话素材已生成', 'success')
+    } catch (e) {
+      // 解析失败/请求失败都保留上一次的材料，用户可以再点重新生成
+      lastError.value = e instanceof Error ? e.message : '对话素材生成失败'
+    } finally {
+      app.chatLoading[style] = false
+    }
+  }
+
+  /**
    * 单独生成书评（编辑内容里的按钮触发）。
    * 用当前草稿的标题/正文，不写回 store；由编辑器保存时统一落盘。
    */
@@ -445,6 +517,28 @@ export const useAIStore = defineStore('ai', () => {
               model: typeof e.model === 'string' ? e.model : '',
               chars: typeof e.chars === 'number' && Number.isFinite(e.chars) ? e.chars : 0,
               comments,
+            }
+          }
+
+          if (e.kind === 'chat') {
+            const title = typeof e.title === 'string' ? e.title : ''
+            if (!title) return null
+            return {
+              id: id || `ailog-chat-${ts}`,
+              ts,
+              durationMs,
+              kind: 'chat',
+              title,
+              style: typeof e.style === 'string' ? e.style : '',
+              endpoint: typeof e.endpoint === 'string' ? e.endpoint : '',
+              model: typeof e.model === 'string' ? e.model : '',
+              chars: typeof e.chars === 'number' && Number.isFinite(e.chars) ? e.chars : 0,
+              messages:
+                typeof e.messages === 'number' && Number.isFinite(e.messages) ? e.messages : 0,
+              characters:
+                typeof e.characters === 'number' && Number.isFinite(e.characters)
+                  ? e.characters
+                  : 0,
             }
           }
 
@@ -620,6 +714,7 @@ export const useAIStore = defineStore('ai', () => {
     generateForum,
     generateForumReviews,
     updateForumLogReviews,
+    generateChat,
     // 生图日志
     logs,
     loadLogs,

@@ -10,6 +10,7 @@ import {
 import { drawMask } from './masks'
 import { drawContentText, drawCoverText } from './textPainter'
 import { drawForumPage } from './forum'
+import { drawChatPage } from './chat'
 import { drawOverlays } from './overlay'
 import { pageCanvasSize } from '../core/pageCanvas'
 
@@ -39,6 +40,10 @@ export interface RenderContext {
   forumAvatar?: BackgroundSource | null
   /** 论坛正文背景图（本机图片），未设置时为 null */
   forumBg?: BackgroundSource | null
+  /** 对话头像缓存，key 为角色名；未设置时全部用昵称首字 */
+  chatAvatars?: Map<string, BackgroundSource>
+  /** 对话页背景图（本机图片），未设置时为 null */
+  chatBg?: BackgroundSource | null
   /** 正在生成 AI 封面的封面 id；这些封面整页画占位图 */
   generatingCovers?: Set<string>
 }
@@ -107,6 +112,14 @@ export class CanvasRenderer {
     // 直接交给 drawForumPage，跳过下面的背景/蒙版/封面分支。
     if (page.kind === 'forum') {
       drawForumPage(ctx, page, cfg, geo, rc.forumAvatar, rc.forumBg)
+      drawOverlays(ctx, cfg, page.kind, rc.overlayImages)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      return
+    }
+
+    // 对话页同理：自带页面底色/背景图与气泡版式，不使用正文蒙版与封面
+    if (page.kind === 'chat') {
+      drawChatPage(ctx, page, cfg, geo, rc.chatAvatars, rc.chatBg)
       drawOverlays(ctx, cfg, page.kind, rc.overlayImages)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       return

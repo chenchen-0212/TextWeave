@@ -33,7 +33,9 @@ function compile() {
   const args = [
     'src/core/layout.ts',
     'src/core/formLayout.ts',
+    'src/core/chatLayout.ts',
     'src/utils/forumMaterial.ts',
+    'src/utils/chatMaterial.ts',
     'src/core/pageCanvas.ts',
     'src/core/lineBreaker.ts',
     'src/core/prohibition.ts',
@@ -98,7 +100,9 @@ function load() {
     pageCanvas: requireFromOut('./core/pageCanvas.js'),
     masks: requireFromOut('./render/masks.js'),
     formLayout: requireFromOut('./core/formLayout.js'),
+    chatLayout: requireFromOut('./core/chatLayout.js'),
     forumMaterial: requireFromOut('./utils/forumMaterial.js'),
+    chatMaterial: requireFromOut('./utils/chatMaterial.js'),
   }
 }
 
@@ -186,7 +190,7 @@ function check(name, condition, detail) {
   }
 }
 
-const { layout, lineBreaker, prohibition, types, pageCanvas, masks, formLayout, forumMaterial } = (compile(), load())
+const { layout, lineBreaker, prohibition, types, pageCanvas, masks, formLayout, chatLayout, forumMaterial, chatMaterial } = (compile(), load())
 const { buildLayout, computeGeometry, layoutCoverTextBoxes, MIN_FONT_SIZE } = layout
 const { defaultConfig, defaultCoverText, CANVAS_MIN_PX, CANVAS_MAX_PX } = types
 const { pageCanvasSize, resolveCoverCanvas, unitFactor, DPI } = pageCanvas
@@ -825,6 +829,127 @@ function testForumLayout() {
 
   const empty = formLayout.buildForumLayout(null, cfg, makeMetrics())
   check('没有材料时不拿原文冒充论坛页', empty.pages.length === 0)
+
+  // 背景颜色模板：查表取色，未知 id 一律回退跟随主题
+  check('默认模板返回 null（跟随主题）', types.forumBgColor('default', 'light') === null)
+  check(
+    '同一模板在浅色/深色主题取不同底色',
+    types.forumBgColor('cream', 'light') === '#F7F1E6' &&
+      types.forumBgColor('cream', 'dark') === '#1E1B16',
+    `${types.forumBgColor('cream', 'light')} / ${types.forumBgColor('cream', 'dark')}`,
+  )
+  check('未知模板回退跟随主题', types.forumBgColor('nope', 'dark') === null)
+  check(
+    '自定义底色优先于预设模板',
+    types.forumPageBg('cream', '#123456', 'dark') === '#123456',
+    String(types.forumPageBg('cream', '#123456', 'dark')),
+  )
+  check(
+    '未启用自定义时按模板取色',
+    types.forumPageBg('cream', '', 'light') === '#F7F1E6',
+    String(types.forumPageBg('cream', '', 'light')),
+  )
+  check(
+    '背景不透明度默认 100%',
+    defaultConfig().forum.bgAlpha === 1,
+    String(defaultConfig().forum.bgAlpha),
+  )
+}
+
+function testChatLayout() {
+  console.log('\nJ. 对话体：材料解析与分页')
+
+  const raw = JSON.stringify({
+    title: '病房门口',
+    characters: [{ name: '林岚', role: '姐姐', voice: '短句、爱用反问' }],
+    events: [{ summary: '母亲住院，姐妹在走廊碰面', who: '林岚、我' }],
+    messages: [
+      { side: 'left', author: '林岚', text: '你来了。', time: '09:12' },
+      { side: 'me', author: '我', text: '嗯。', time: '09:13' },
+      { side: 'system', author: '', text: '三天后' },
+      { side: 'right', author: '我', text: '很长文本'.repeat(200), read: true },
+    ],
+  })
+
+  const parsed = chatMaterial.parseChatMaterial('```json\n' + raw + '\n```')
+  check('代码围栏包裹的 JSON 能解析', parsed.title === '病房门口' && parsed.messages.length === 4)
+  check('side=me 归一为本人', parsed.messages[1].side === 'right', parsed.messages[1].side)
+  check('单条消息被裁到上限', parsed.messages[3].text.length === 400, String(parsed.messages[3].text.length))
+
+  let badJson = false
+  try {
+    chatMaterial.parseChatMaterial('不是 JSON')
+  } catch {
+    badJson = true
+  }
+  check('非法 JSON 抛可读错误', badJson)
+
+  let noMessages = false
+  try {
+    chatMaterial.parseChatMaterial('{"title":"空","messages":[]}')
+  } catch {
+    noMessages = true
+  }
+  check('没有消息视为失败而不是产出空白页', noMessages)
+
+  const cfg = defaultConfig()
+  cfg.chat.fontSize = 44
+
+  const out = chatLayout.buildChatLayout(parsed, cfg, makeMetrics())
+  const chatPages = out.pages.filter((p) => p.kind === 'chat')
+  check('长消息会分到多页', chatPages.length > 1, `${chatPages.length} 页`)
+  check('对话页不带封面页', out.pages.every((p) => p.kind === 'chat'))
+
+  const carried = chatPages.flatMap((p) => p.chatBlocks).filter((b) => b.continued)
+  check('跨页拆开的消息带 continued 标记', carried.length > 0, String(carried.length))
+
+  const overflow = chatPages.filter((p) => {
+    const h = p.chatBlocks.reduce((sum, b) => sum + b.height, 0)
+    // 单个切不动的块允许独占一页溢出
+    return h > out.geometry.availH + 1 && p.chatBlocks.length > 1
+  })
+  check('每页块高不超出可用区（单块除外）', overflow.length === 0, `${overflow.length} 页溢出`)
+
+  const empty = chatLayout.buildChatLayout(null, cfg, makeMetrics())
+  check('没有材料时不拿原文冒充对话页', empty.pages.length === 0)
+
+  // 同一人连发：第二条不再重复昵称/时间行
+  const burst = chatMaterial.parseChatMaterial(
+    JSON.stringify({
+      title: '连发',
+      messages: [
+        { side: 'left', author: '林岚', text: '第一句', time: '09:12' },
+        { side: 'left', author: '林岚', text: '第二句', time: '09:12' },
+      ],
+    }),
+  )
+  const blocks = chatLayout.buildChatBlocks(burst, cfg, makeMetrics(), 900)
+  check('同一人连发不重复昵称行', blocks[0].headHeight > 0 && blocks[1].headHeight === 0,
+    `${blocks[0].headHeight} / ${blocks[1].headHeight}`)
+
+  // 底部输入框：行数决定高度，且内容不溢出卡片
+  const one = defaultConfig()
+  one.chat.inputLines = 1
+  const three = defaultConfig()
+  three.chat.inputLines = 3
+  const frameOne = chatLayout.chatFrame(one)
+  const frameThree = chatLayout.chatFrame(three)
+  check('输入框行数增加时输入条变高', frameThree.inputBar > frameOne.inputBar,
+    `${frameOne.inputBar} / ${frameThree.inputBar}`)
+  check('输入条变高时消息可用区变小', frameThree.geo.availH < frameOne.geo.availH)
+
+  const im = chatLayout.chatInputMetrics(three, three.canvas.width)
+  check(
+    '卡片内容刚好填满输入条（不溢出、不留死白）',
+    im.outer * 2 + im.padIn * 2 + im.inputH + im.gap + im.toolH === im.barH,
+    `${im.barH}`,
+  )
+  check('窄画布下卡片仍保留可画宽度', im.cardW >= three.chat.fontSize * 4, String(im.cardW))
+
+  const noBar = defaultConfig()
+  noBar.chat.showInputBar = false
+  const frameNo = chatLayout.chatFrame(noBar)
+  check('关闭输入条后不占高度', frameNo.inputBar === 0 && frameNo.geo.availH > frameOne.geo.availH)
 }
 
 // ---------------------------------------------------------------- 主流程
@@ -844,6 +969,7 @@ testCoverTexts()
 testCoverCanvas()
 testCustomMask()
 testForumLayout()
+testChatLayout()
 
 console.log('\n' + '='.repeat(64))
 console.log(`通过 ${passed} 项，失败 ${failed} 项`)

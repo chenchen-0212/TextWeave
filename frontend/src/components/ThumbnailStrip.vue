@@ -60,7 +60,14 @@ function fillOf(index: number): number {
 function titleOf(index: number): string {
   const p = store.diag?.pages[index]
   const pageKind = store.pages[index]?.kind
-  const kind = pageKind === 'cover' ? '封面' : pageKind === 'forum' ? '论坛' : '正文'
+  const kind =
+    pageKind === 'cover'
+      ? '封面'
+      : pageKind === 'forum'
+        ? '论坛'
+        : pageKind === 'chat'
+          ? '对话'
+          : '正文'
   if (!p) return `第 ${index + 1} 张 · ${kind}`
   return `第 ${index + 1} 张 · ${kind} · 填充 ${Math.round(p.fillRate * 100)}%`
 }

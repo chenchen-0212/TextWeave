@@ -7,7 +7,10 @@ import FontPicker from '../FontPicker.vue'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
 
-const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' }>(), { mode: 'text' })
+const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' | 'chat' }>(), { mode: 'text' })
+
+/** 对话模式的字号/行高/间距由「对话」分区独立控制，这里只保留字体选择 */
+const isChat = computed(() => props.mode === 'chat')
 const store = useAppStore()
 const cfg = store.cfg
 
@@ -60,6 +63,7 @@ const appliedHint = computed(() => {
     <div v-if="store.fontWarning" class="notice warn">{{ store.fontWarning }}</div>
 
     <ParamField
+      v-if="!isChat"
       label="字号"
       :modelValue="cfg.text.fontSize"
       :min="16"
@@ -67,7 +71,7 @@ const appliedHint = computed(() => {
       unit="px"
       @update:modelValue="(v) => (cfg.text.fontSize = Number(v))"
     />
-    <div v-if="appliedHint" class="field-hint">{{ appliedHint }}</div>
+    <div v-if="!isChat && appliedHint" class="field-hint">{{ appliedHint }}</div>
 
     <ParamField
       label="字重"
@@ -95,13 +99,14 @@ const appliedHint = computed(() => {
       </div>
     </div>
     <ParamField
-      v-if="props.mode !== 'forum'"
+      v-if="props.mode === 'text'"
       label="文字颜色"
       type="color"
       :modelValue="cfg.text.color"
       @update:modelValue="(v) => (cfg.text.color = String(v))"
     />
     <ParamField
+      v-if="!isChat"
       label="行高"
       :modelValue="cfg.text.lineHeightRatio"
       :min="1.2"
@@ -121,6 +126,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.letterSpacing = Number(v))"
     />
     <ParamField
+      v-if="!isChat"
       label="段间距"
       :modelValue="cfg.text.paragraphSpacingRatio"
       :min="0"
@@ -130,7 +136,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.paragraphSpacingRatio = Number(v))"
     />
     <ParamField
-      v-if="props.mode !== 'forum'"
+      v-if="props.mode === 'text'"
       label="对齐方式"
       type="select"
       :modelValue="cfg.text.textAlign"
@@ -138,6 +144,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.textAlign = v as 'left' | 'justify' | 'center')"
     />
     <ParamField
+      v-if="!isChat"
       label="首行缩进"
       :modelValue="cfg.text.textIndent"
       :min="0"
@@ -146,7 +153,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.textIndent = Number(v))"
     />
     <ParamField
-      v-if="props.mode !== 'forum'"
+      v-if="props.mode === 'text'"
       label="区边距"
       :modelValue="cfg.text.padding"
       :min="0"
@@ -273,6 +280,7 @@ const appliedHint = computed(() => {
     </template>
 
     <ParamField
+      v-if="!isChat"
       label="孤寡行保护"
       :modelValue="cfg.text.minOrphanLines"
       :min="1"
@@ -286,6 +294,10 @@ const appliedHint = computed(() => {
       正文背景图在「编辑内容」里选择，填充与滤镜在右侧「正文背景图」区调整。
       边距只作用于正文，不移动左上角页面标签；首行缩进 0 即不缩进，标题边距仅标题非空时生效。
       正文颜色只作用于主帖正文；标题、标签各有独立颜色，未自定义时跟随主题。
+    </div>
+    <div v-else-if="isChat" class="field-hint">
+      对话页：这里只控制字体与字重，字号、行高、气泡与边距在下方「对话」分区调整；
+      页面背景图在「编辑对话」里选择。
     </div>
     <div v-else class="field-hint">
       「区边距」是文字区到画布边缘的距离；使用圆角卡片蒙版时，背景图会在该边距之外露出。

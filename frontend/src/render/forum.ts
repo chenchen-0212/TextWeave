@@ -1,4 +1,6 @@
 import type { ForumBlock, ForumTheme, Geometry, Page, StyleConfig } from '../types'
+import { DEFAULT_FORUM_BG, forumPageBg } from '../types'
+import { withAlpha } from '../utils/color'
 import type { BackgroundSource } from './CanvasRenderer'
 import { applyFont } from './textPainter'
 import { forumFrame } from '../core/formLayout'
@@ -45,6 +47,12 @@ const DARK: ForumPalette = {
   avatarColors: ['#1F2A3A', '#33232A', '#1F3029', '#322C1E', '#272338'],
 }
 
+/**
+ * 取当前页色板。
+ *
+ * 背景颜色模板只覆盖页面底色，其余文字/卡片配色仍跟随浅色或暗色主题，
+ * 这样换底色不会把文字对比度一起拖坏。模板对所有帖子页生效，保证多页一致。
+ */
 function paletteOf(theme: ForumTheme | undefined): ForumPalette {
   return theme === 'dark' ? DARK : LIGHT
 }
@@ -260,8 +268,21 @@ export function drawForumPage(
   const height = cfg.canvas.height
   const palette = paletteOf(page.forumTheme)
 
+  // 页面底色分两层：先铺主题底色保证画布不透明，再把模板/自定义色按不透明度叠上去。
+  // 这样 bgAlpha 小于 1 也不会导出成透明背景。
   ctx.fillStyle = palette.pageBg
   ctx.fillRect(0, 0, width, height)
+  const toneColor = forumPageBg(
+    cfg.forum?.backgroundTone ?? DEFAULT_FORUM_BG,
+    cfg.forum?.customBg ?? '',
+    page.forumTheme === 'dark' ? 'dark' : 'light',
+  )
+  if (toneColor) {
+    ctx.save()
+    ctx.fillStyle = withAlpha(toneColor, cfg.forum?.bgAlpha ?? 1)
+    ctx.fillRect(0, 0, width, height)
+    ctx.restore()
+  }
   // 正文背景图：参数与图文背景一致，铺满整页，位于文字与书评卡片之下
   if (bgImage && page.forumBg?.path) {
     drawBackground(ctx, bgImage.image, bgImage.width, bgImage.height, page.forumBg, width, height)

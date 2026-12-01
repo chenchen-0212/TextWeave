@@ -13,7 +13,7 @@ const MAX_POST = 8000
 const MAX_COMMENT = 1000
 const MAX_COMMENTS = 30
 
-function stripFence(s: string): string {
+export function stripFence(s: string): string {
   let out = s.trim()
   if (!out.startsWith('```')) return out
   if (out.includes('\n')) out = out.slice(out.indexOf('\n') + 1)
@@ -45,7 +45,7 @@ function normalizeComments(raw: unknown): ForumComment[] {
     .filter((it) => it.content.length > 0)
 }
 
-function normalizeBackground(raw: unknown): ForumBackground {
+export function normalizeBackground(raw: unknown): ForumBackground {
   const d = defaultForumBackground()
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const mode = o.fillMode

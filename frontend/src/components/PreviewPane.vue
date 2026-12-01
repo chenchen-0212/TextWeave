@@ -413,7 +413,11 @@ defineExpose({ rerender: schedule })
       <div v-if="!store.hasContent" class="preview-empty">
         <template v-if="store.outputForm === 'forum'">
           <div class="big">论坛素材还没生成</div>
-          <div>在左侧选择素材风格生成论坛帖子，排版结果会出现在这里</div>
+          <div>点左侧「生成」用模型写，或点「手动填写」自己写；排版结果会出现在这里</div>
+        </template>
+        <template v-else-if="store.outputForm === 'chat'">
+          <div class="big">对话素材还没生成</div>
+          <div>点左侧「生成」用模型写，或点「手动填写」自己写；排版结果会出现在这里</div>
         </template>
         <template v-else>
           <div class="big">还没有可预览的内容</div>

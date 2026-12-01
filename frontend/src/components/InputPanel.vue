@@ -14,30 +14,36 @@ import { formatBytes } from '../utils/bytes'
 import { OUTPUT_FORMS, type OutputForm } from '../types'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 import ForumEditorDialog from './ForumEditorDialog.vue'
+import ChatEditorDialog from './ChatEditorDialog.vue'
 
 const store = useAppStore()
 const ai = useAIStore()
 
 const editorOpen = ref(false)
+const chatEditorOpen = ref(false)
 
-/** 形式或风格变化时按当前组合取素材：图文走文本优化，论坛走帖子生成。 */
-function onDimensionChange(): void {
-  if (store.outputForm === 'forum') void ai.generateForum(store.textStyle)
-  else void ai.optimizeText(store.textStyle)
-}
-
+/**
+ * 形式/风格切换只换版式与缓存键，绝不请求模型。
+ * 帖子与对话的材料只能由用户点「生成」或「手动填写」产生。
+ */
 function onFormChange(e: Event): void {
   store.outputForm = (e.target as HTMLSelectElement).value as OutputForm
-  onDimensionChange()
+  // 图文素材风格仍是「选中即改写正文」的既有行为，保持不动
+  if (store.outputForm === 'text') void ai.optimizeText(store.textStyle)
 }
 
 function onStyleChange(e: Event): void {
   store.textStyle = (e.target as HTMLSelectElement).value
-  onDimensionChange()
+  if (store.outputForm === 'text') void ai.optimizeText(store.textStyle)
 }
 
+/** 还没有材料时也要能打开：用户可从头手动填写 */
 function openEditor(): void {
-  if (store.forumMaterial) editorOpen.value = true
+  editorOpen.value = true
+}
+
+function openChatEditor(): void {
+  chatEditorOpen.value = true
 }
 
 const bgMeta = computed(() => {
@@ -48,7 +54,14 @@ const bgMeta = computed(() => {
 
 const pageHint = computed(() => {
   if (store.outputForm === 'forum' && !store.forumMaterial) {
-    return store.forumLoading[store.textStyle] ? '正在生成论坛素材…' : '论坛素材未生成'
+    return store.forumLoading[store.textStyle]
+      ? '正在生成论坛素材…'
+      : '未生成：点「生成」或「手动填写」'
+  }
+  if (store.outputForm === 'chat' && !store.chatMaterial) {
+    return store.chatLoading[store.textStyle]
+      ? '正在生成对话素材…'
+      : '未生成：点「生成」或「手动填写」'
   }
   if (store.charCount === 0) return '输入文本后自动计算张数'
   if (store.rebuilding) return '正在排版…'
@@ -189,19 +202,31 @@ const pageHint = computed(() => {
           <button
             class="btn sm ghost"
             type="button"
-            :disabled="!store.forumMaterial"
+            :title="store.forumMaterial ? '修改标题、主帖与书评' : '不调用模型，手动填写标题与主帖'"
             @click="openEditor"
           >
-            编辑内容
+            {{ store.forumMaterial ? '编辑内容' : '手动填写' }}
           </button>
           <button
             class="btn sm ghost"
             type="button"
-            :disabled="store.forumLoading[store.textStyle]"
-            title="用原文重新生成这份论坛素材"
+            :disabled="store.forumLoading[store.textStyle] || !store.text.trim()"
+            :title="
+              !store.text.trim()
+                ? '先在下方输入原文'
+                : store.forumMaterial
+                  ? '丢弃当前内容，用原文重新生成一份帖子'
+                  : '用原文生成帖子标题与主帖'
+            "
             @click="ai.generateForum(store.textStyle, true)"
           >
-            {{ store.forumLoading[store.textStyle] ? '生成中…' : '重新生成' }}
+            {{
+              store.forumLoading[store.textStyle]
+                ? '生成中…'
+                : store.forumMaterial
+                  ? '重新生成'
+                  : '生成'
+            }}
           </button>
         </div>
 
@@ -220,7 +245,60 @@ const pageHint = computed(() => {
             {{
               store.forumLoading[store.textStyle]
                 ? '正在生成论坛素材…'
-                : '选择风格后自动生成论坛素材'
+                : '尚未生成：点「生成」自动写，或点「手动填写」自己写'
+            }}
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="store.outputForm === 'chat'" class="style-block">
+        <div class="style-head">
+          <span class="style-name">对话 · {{ store.textStyle }}</span>
+          <span class="grow" />
+          <button
+            class="btn sm ghost"
+            type="button"
+            :title="store.chatMaterial ? '修改标题、头像与逐条消息' : '不调用模型，手动填写标题与消息'"
+            @click="openChatEditor"
+          >
+            {{ store.chatMaterial ? '编辑对话' : '手动填写' }}
+          </button>
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="store.chatLoading[store.textStyle] || !store.text.trim()"
+            :title="
+              !store.text.trim()
+                ? '先在下方输入原文'
+                : store.chatMaterial
+                  ? '丢弃当前内容，用原文重新生成一份对话'
+                  : '用原文生成对话标题与消息'
+            "
+            @click="ai.generateChat(store.textStyle, true)"
+          >
+            {{
+              store.chatLoading[store.textStyle]
+                ? '生成中…'
+                : store.chatMaterial
+                  ? '重新生成'
+                  : '生成'
+            }}
+          </button>
+        </div>
+
+        <div class="forum-summary">
+          <template v-if="store.chatMaterial">
+            <div class="forum-title">{{ store.chatMaterial.title || '（无标题）' }}</div>
+            <div class="forum-meta">
+              {{ store.chatMaterial.messages.length }} 条消息 ·
+              {{ store.chatMaterial.characters.length }} 位角色
+            </div>
+          </template>
+          <div v-else class="forum-meta">
+            {{
+              store.chatLoading[store.textStyle]
+                ? '正在生成对话素材…'
+                : '尚未生成：点「生成」自动写，或点「手动填写」自己写'
             }}
           </div>
         </div>
@@ -235,6 +313,11 @@ const pageHint = computed(() => {
   </div>
 
   <ForumEditorDialog v-if="editorOpen" :style-name="store.textStyle" @close="editorOpen = false" />
+  <ChatEditorDialog
+    v-if="chatEditorOpen"
+    :style-name="store.textStyle"
+    @close="chatEditorOpen = false"
+  />
 </template>
 
 <style scoped>

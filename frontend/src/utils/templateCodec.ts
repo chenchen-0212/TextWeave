@@ -16,6 +16,8 @@ import type { CoverTextMask } from '../types'
 import {
   COVER_TEXT_PAD_MAX,
   COVER_TEXT_PAD_MIN,
+  DEFAULT_FORUM_BG,
+  FORUM_BG_TEMPLATES,
   MAX_COVERS,
   MAX_COVER_TEXTS,
   MAX_EXPORT_SIZES,
@@ -172,6 +174,8 @@ export function sanitizeConfig(
   const ex = obj(src.export)
   const fo = obj(src.forum)
   const fp = obj(fo.padding)
+  const ch = obj(src.chat)
+  const cp = obj(ch.padding)
 
   const canvas: StyleConfig['canvas'] = {
     preset: pick(
@@ -217,6 +221,53 @@ export function sanitizeConfig(
     siteInset: num(fo.siteInset, d.forum.siteInset, 0, 0.9),
     // 空串表示跟随主题；只接受完整十六进制颜色
     textColor: color(fo.textColor, ''),
+    // 背景颜色模板只认预设 id，未知值回退到跟随主题
+    backgroundTone: pick(
+      fo.backgroundTone,
+      FORUM_BG_TEMPLATES.map((t) => t.id),
+      DEFAULT_FORUM_BG,
+    ),
+    // 自定义底色只接受完整十六进制颜色，其余一律视为未启用
+    customBg: color(fo.customBg, ''),
+    // 不透明度夹到 0~1；0 等于完全露出主题底色
+    bgAlpha: num(fo.bgAlpha, d.forum.bgAlpha, 0, 1),
+  }
+
+  // 对话版式：与论坛一样只在本机模板与历史里保留，不进分享码
+  const chat: StyleConfig['chat'] = {
+    padding: {
+      top: int(cp.top, d.chat.padding.top, 0, 400),
+      right: int(cp.right, d.chat.padding.right, 0, 400),
+      bottom: int(cp.bottom, d.chat.padding.bottom, 0, 400),
+      left: int(cp.left, d.chat.padding.left, 0, 400),
+    },
+    fontSize: int(ch.fontSize, d.chat.fontSize, 12, 200),
+    lineHeightRatio: num(ch.lineHeightRatio, d.chat.lineHeightRatio, 1.1, 2.5),
+    bubbleRadius: int(ch.bubbleRadius, d.chat.bubbleRadius, 0, 200),
+    bubblePadX: int(ch.bubblePadX, d.chat.bubblePadX, 0, 200),
+    bubblePadY: int(ch.bubblePadY, d.chat.bubblePadY, 0, 200),
+    bubbleMaxWidth: num(ch.bubbleMaxWidth, d.chat.bubbleMaxWidth, 0.3, 0.95),
+    gapRatio: num(ch.gapRatio, d.chat.gapRatio, 0, 3),
+    selfBubble: color(ch.selfBubble, ''),
+    selfText: color(ch.selfText, ''),
+    otherBubble: color(ch.otherBubble, ''),
+    otherText: color(ch.otherText, ''),
+    showAvatar: bool(ch.showAvatar, d.chat.showAvatar),
+    avatarSize: int(ch.avatarSize, d.chat.avatarSize, 24, 200),
+    showName: bool(ch.showName, d.chat.showName),
+    showTime: bool(ch.showTime, d.chat.showTime),
+    showRead: bool(ch.showRead, d.chat.showRead),
+    showTitleBar: bool(ch.showTitleBar, d.chat.showTitleBar),
+    showStatusBar: bool(ch.showStatusBar, d.chat.showStatusBar),
+    showInputBar: bool(ch.showInputBar, d.chat.showInputBar),
+    inputLines: int(ch.inputLines, d.chat.inputLines, 1, 4),
+    inputState: pick(
+      ch.inputState,
+      ['focus', 'normal', 'disabled'],
+      d.chat.inputState,
+    ),
+    titleFontSize: int(ch.titleFontSize, d.chat.titleFontSize, 12, 120),
+    titleColor: color(ch.titleColor, ''),
   }
 
   const mask = sanitizeMask(src.mask, d.mask)
@@ -294,6 +345,7 @@ export function sanitizeConfig(
     channel,
     overlay,
     forum,
+    chat,
   }
 }
 

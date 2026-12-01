@@ -11,6 +11,7 @@ import * as api from '../backend/api'
 import { useAppStore } from '../stores/config'
 import {
   useAIStore,
+  type AIChatLogEntry,
   type AIForumLogEntry,
   type AIImageLogEntry,
 } from '../stores/ai'
@@ -32,6 +33,9 @@ const imageLogs = computed(() =>
 )
 const forumLogs = computed(() =>
   ai.logs.filter((e): e is AIForumLogEntry => e.kind === 'forum'),
+)
+const chatLogs = computed(() =>
+  ai.logs.filter((e): e is AIChatLogEntry => e.kind === 'chat'),
 )
 
 function mimeOf(path: string): string {
@@ -136,7 +140,7 @@ function fmtDuration(ms?: number): string {
 <template>
   <div class="ai-log">
     <div v-if="ai.logs.length === 0" class="muted" style="font-size: 12px">
-      还没有生成记录。生成封面或论坛帖子成功后，这里会按类型留下记录。
+      还没有生成记录。生成封面、论坛帖子或对话成功后，这里会按类型留下记录。
     </div>
 
     <template v-else>
@@ -211,6 +215,30 @@ function fmtDuration(ms?: number): string {
                 <span>{{ c.content }}</span>
               </div>
             </div>
+          </div>
+        </div>
+      </LogTreeGroup>
+
+      <LogTreeGroup title="对话生成" :count="chatLogs.length">
+        <div v-if="chatLogs.length === 0" class="log-empty">暂无对话生成记录</div>
+        <div v-for="entry in chatLogs" :key="entry.id" class="ai-log-item">
+          <div class="ai-log-thumb forum">话</div>
+
+          <div class="ai-log-body">
+            <div class="ai-log-top">
+              <span class="muted" style="font-size: 11px">{{ fmtTime(entry.ts) }}</span>
+              <span class="log-tag">对话</span>
+              <span class="grow" />
+              <button class="btn sm ghost" type="button" @click="ai.removeLog(entry.id)">删除</button>
+            </div>
+
+            <div class="forum-log-title">{{ entry.title || '（无标题）' }}</div>
+            <div class="ai-log-meta">
+              {{ entry.style || '原文' }} · {{ entry.messages }} 条消息 · {{ entry.characters }} 位角色 ·
+              {{ entry.chars }} 字 · {{ entry.model }}
+              <span v-if="entry.durationMs"> · 耗时 {{ fmtDuration(entry.durationMs) }}</span>
+            </div>
+            <div class="ai-log-endpoint" :title="entry.endpoint">文本模型：{{ entry.endpoint }}</div>
           </div>
         </div>
       </LogTreeGroup>

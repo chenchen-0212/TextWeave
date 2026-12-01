@@ -14,7 +14,7 @@ version: '3'
 
 vars:
   APP_NAME: TextWeave
-  VERSION: '0.7.0'
+  VERSION: '0.8.0'
   WAILS_VERSION: v2.15.0
   DIST_DIR: dist
 

@@ -206,6 +206,15 @@ export function sanitizeConfig(
       bottom: int(fp.bottom, legacyForumPad, 0, 400),
       left: int(fp.left, legacyForumPad, 0, 400),
     },
+    // 标题/标签字号是绝对像素；边距仍是正文字号的倍数
+    titleFontSize: int(fo.titleFontSize, d.forum.titleFontSize, 12, 400),
+    titleColor: color(fo.titleColor, ''),
+    titleMarginTop: num(fo.titleMarginTop, d.forum.titleMarginTop, 0, 3),
+    titleMarginBottom: num(fo.titleMarginBottom, d.forum.titleMarginBottom, 0, 3),
+    defaultSite: str(fo.defaultSite, d.forum.defaultSite, 20),
+    siteFontSize: int(fo.siteFontSize, d.forum.siteFontSize, 8, 100),
+    siteColor: color(fo.siteColor, ''),
+    siteInset: num(fo.siteInset, d.forum.siteInset, 0, 0.9),
     // 空串表示跟随主题；只接受完整十六进制颜色
     textColor: color(fo.textColor, ''),
   }

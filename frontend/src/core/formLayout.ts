@@ -79,24 +79,31 @@ export function buildForumBlocks(
     meta: '刚刚',
   })
 
-  const titleSize = Math.max(base, Math.round(base * 1.25))
+  // 标题字号是绝对像素，与正文字号互不牵连
+  const titleSize = cfg.forum?.titleFontSize ?? 60
   const titleLines = measure(material.title, titleSize, 700, availW, cfg, metrics)
   const titleLH = Math.round(titleSize * 1.35)
-  out.push({
-    role: 'title',
-    lines: titleLines,
-    lineHeight: titleLH,
-    headHeight: 0,
-    height: titleLines.length * titleLH + gapOf('title'),
-    fontSize: titleSize,
-    fontWeight: 700,
-  })
+  // 标题允许为空：整块不生成，连边距一起省掉，正文直接接在发帖信息下面
+  if (titleLines.length > 0) {
+    // 上下边距按字号倍数算，headHeight 承载上边距供渲染层偏移首行
+    const marginTop = Math.round(base * (cfg.forum?.titleMarginTop ?? 0))
+    const marginBottom = Math.round(base * (cfg.forum?.titleMarginBottom ?? ROLE_GAP.title))
+    out.push({
+      role: 'title',
+      lines: titleLines,
+      lineHeight: titleLH,
+      headHeight: marginTop,
+      height: marginTop + titleLines.length * titleLH + marginBottom,
+      fontSize: titleSize,
+      fontWeight: 700,
+    })
+  }
 
   // 正文向图文的阅读排版看齐：行高、段距、首行缩进都取文字参数。
   const bodyLH = Math.round(base * cfg.text.lineHeightRatio)
   const paraGap = Math.round(base * cfg.text.paragraphSpacingRatio)
-  // 论坛正文默认按小说阅读排：图文缩进为 0 时也至少缩进两字
-  const indentChars = cfg.text.textIndent > 0 ? cfg.text.textIndent : 2
+  // 缩进严格取文字参数：0 就是不缩进，不再强制两字
+  const indentChars = cfg.text.textIndent
   for (const para of splitParagraphs(material.post)) {
     const lines = measure(para, base, cfg.text.fontWeight, availW, cfg, metrics, indentChars)
     if (lines.length === 0) continue
@@ -261,7 +268,7 @@ export interface ForumFrame {
   geo: Geometry
   /** 顶部导航栏高度（知乎页眉） */
   topBar: number
-  /** 顶部页面标签的固定内缩，不受正文边距影响 */
+  /** 顶部页面标签的左缩进（画布宽度比例），不受正文边距影响 */
   labelInset: number
   left: number
   right: number
@@ -283,7 +290,7 @@ export function forumFrame(
   const H = cfg.canvas.height
   const short = Math.min(W, H)
   const topBar = Math.round(short * 0.1)
-  const labelInset = Math.round(W * 0.05)
+  const labelInset = Math.round(W * (cfg.forum?.siteInset ?? 0.05))
   const fontSize = Math.max(16, Math.round(cfg.text.fontSize))
   const left = Math.max(0, Math.round(padding.left))
   const right = Math.max(0, Math.round(padding.right))
@@ -337,7 +344,7 @@ export function buildForumLayout(
         kind: 'forum',
         blocks: [],
         forumBlocks: packed,
-        forumSite: material.site || '知乎',
+        forumSite: material.site,
         forumAuthor: material.author || '匿名用户',
         forumTheme: material.theme === 'dark' ? 'dark' : 'light',
         forumBg: material.background,

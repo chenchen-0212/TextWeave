@@ -238,7 +238,9 @@ export const useQueueStore = defineStore('queue', () => {
     const seq = ++applySeq
     loading = true
     try {
-      app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>)
+      app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>, {
+        keepDefaultSite: true,
+      })
       // 任务里已是快照正文：按原文载入并复位风格，避免被当前风格缓存顶掉
       app.setSourceText(task.text)
       app.outputForm = task.form ?? 'text'
@@ -338,7 +340,10 @@ export const useQueueStore = defineStore('queue', () => {
         loading = true
         try {
           if (task.config) {
-            app.mergeConfig(JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>)
+            app.mergeConfig(
+              JSON.parse(JSON.stringify(task.config)) as Partial<StyleConfig>,
+              { keepDefaultSite: true },
+            )
             app.cfg.export.dir = outDir
           }
           app.setSourceText(task.text)

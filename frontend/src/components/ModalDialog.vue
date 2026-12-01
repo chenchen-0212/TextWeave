@@ -3,7 +3,10 @@
 
 import { onBeforeUnmount, onMounted } from 'vue'
 
-defineProps<{ title: string; subtitle?: string }>()
+const props = withDefaults(
+  defineProps<{ title: string; subtitle?: string; closeOnBackdrop?: boolean }>(),
+  { closeOnBackdrop: true },
+)
 const emit = defineEmits<{ close: [] }>()
 
 function onKey(e: KeyboardEvent): void {
@@ -16,7 +19,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 <template>
   <Teleport to="body">
-    <div class="modal-mask" @click.self="emit('close')">
+    <div class="modal-mask" @click.self="props.closeOnBackdrop && emit('close')">
       <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="title">
         <div class="modal-head">
           <strong>{{ title }}</strong>

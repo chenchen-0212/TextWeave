@@ -77,7 +77,7 @@ const appliedHint = computed(() => {
       @update:modelValue="(v) => (cfg.text.fontWeight = Number(v))"
     />
     <div v-if="props.mode === 'forum'" class="field">
-      <div class="field-label">文字颜色</div>
+      <div class="field-label">正文颜色</div>
       <div class="field-control forum-color-row">
         <input
           type="color"
@@ -188,6 +188,88 @@ const appliedHint = computed(() => {
         unit="px"
         @update:modelValue="(v) => (cfg.forum.padding.left = Number(v))"
       />
+      <template v-if="store.forumMaterial?.title.trim()">
+        <ParamField
+          label="标题字号"
+          :modelValue="cfg.forum.titleFontSize"
+          :min="12"
+          :max="400"
+          unit="px"
+          @update:modelValue="(v) => (cfg.forum.titleFontSize = Number(v))"
+        />
+        <div class="field">
+          <div class="field-label">标题颜色</div>
+          <div class="field-control forum-color-row">
+            <input
+              type="color"
+              :value="cfg.forum.titleColor || '#121212'"
+              @input="cfg.forum.titleColor = ($event.target as HTMLInputElement).value"
+            />
+            <button
+              v-if="cfg.forum.titleColor"
+              class="btn sm ghost"
+              type="button"
+              @click="cfg.forum.titleColor = ''"
+            >
+              跟随正文
+            </button>
+          </div>
+        </div>
+        <ParamField
+          label="标题上边距"
+          :modelValue="cfg.forum.titleMarginTop"
+          :min="0"
+          :max="3"
+          :step="0.1"
+          :decimals="1"
+          unit="字"
+          @update:modelValue="(v) => (cfg.forum.titleMarginTop = Number(v))"
+        />
+        <ParamField
+          label="标题下边距"
+          :modelValue="cfg.forum.titleMarginBottom"
+          :min="0"
+          :max="3"
+          :step="0.1"
+          :decimals="1"
+          unit="字"
+          @update:modelValue="(v) => (cfg.forum.titleMarginBottom = Number(v))"
+        />
+      </template>
+      <ParamField
+        label="标签字号"
+        :modelValue="cfg.forum.siteFontSize"
+        :min="8"
+        :max="100"
+        unit="px"
+        @update:modelValue="(v) => (cfg.forum.siteFontSize = Number(v))"
+      />
+      <div class="field">
+        <div class="field-label">标签颜色</div>
+        <div class="field-control forum-color-row">
+          <input
+            type="color"
+            :value="cfg.forum.siteColor || '#0066FF'"
+            @input="cfg.forum.siteColor = ($event.target as HTMLInputElement).value"
+          />
+          <button
+            v-if="cfg.forum.siteColor"
+            class="btn sm ghost"
+            type="button"
+            @click="cfg.forum.siteColor = ''"
+          >
+            跟随主题
+          </button>
+        </div>
+      </div>
+      <ParamField
+        label="标签左右位置"
+        :modelValue="cfg.forum.siteInset * 100"
+        :min="0"
+        :max="80"
+        unit="%"
+        @update:modelValue="(v) => (cfg.forum.siteInset = Number(v) / 100)"
+      />
     </template>
 
     <ParamField
@@ -202,8 +284,8 @@ const appliedHint = computed(() => {
     <div v-if="props.mode === 'forum'" class="field-hint">
       论坛页：字号、行高、段距、字重、字间距、首行缩进、上下左右边距与孤寡行保护都直接生效；
       正文背景图在「编辑内容」里选择，填充与滤镜在右侧「正文背景图」区调整。
-      边距只作用于正文，不移动左上角页面标签；首行缩进为 0 时默认缩进 2 字。
-      文字颜色未自定义时跟随浅色/暗色主题。
+      边距只作用于正文，不移动左上角页面标签；首行缩进 0 即不缩进，标题边距仅标题非空时生效。
+      正文颜色只作用于主帖正文；标题、标签各有独立颜色，未自定义时跟随主题。
     </div>
     <div v-else class="field-hint">
       「区边距」是文字区到画布边缘的距离；使用圆角卡片蒙版时，背景图会在该边距之外露出。

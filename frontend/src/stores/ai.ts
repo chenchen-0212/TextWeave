@@ -285,7 +285,12 @@ export const useAIStore = defineStore('ai', () => {
       const durationMs = Date.now() - startedAt
       // 「原文」模式主帖逐字使用原文；默认只生成标题与主帖，不生成书评
       const parsed = parseForumMaterial(raw, style === ORIGINAL_STYLE ? article : '')
-      const material: ForumMaterial = { ...parsed, comments: [] }
+      // 模型不返回页面标签：新生成的帖子套用配置里的默认标签
+      const material: ForumMaterial = {
+        ...parsed,
+        site: parsed.site || app.cfg.forum.defaultSite,
+        comments: [],
+      }
       app.setForumResult(style, material)
       // 帖子生成也进历史与 AI 日志，和生图记录分开
       app.recordForumGeneration(style, material)
@@ -435,7 +440,7 @@ export const useAIStore = defineStore('ai', () => {
               kind: 'forum',
               title,
               style: typeof e.style === 'string' ? e.style : '',
-              site: typeof e.site === 'string' ? e.site : '知乎',
+              site: typeof e.site === 'string' ? e.site : '小说',
               endpoint: typeof e.endpoint === 'string' ? e.endpoint : '',
               model: typeof e.model === 'string' ? e.model : '',
               chars: typeof e.chars === 'number' && Number.isFinite(e.chars) ? e.chars : 0,

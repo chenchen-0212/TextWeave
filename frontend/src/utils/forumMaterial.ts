@@ -65,7 +65,8 @@ function normalizeBackground(raw: unknown): ForumBackground {
 }
 
 /**
- * 宽松净化：缺标题或主帖时返回 null，其余字段尽量救回来。
+ * 宽松净化：缺主帖时返回 null，其余字段尽量救回来。
+ * 标题与页面标签允许为空——空标题在排版层不占位置，空标签不画文字。
  * `postFallback` 用于「原文」模式：主帖由调用方保证逐字使用原文，模型只回标题。
  */
 export function normalizeForumMaterial(
@@ -80,12 +81,12 @@ export function normalizeForumMaterial(
   const post = postFallback.trim()
     ? postFallback.trim().slice(0, MAX_POST)
     : str(o.post, MAX_POST)
-  if (!title || !post) return null
+  if (!post) return null
 
   const comments = normalizeComments(o.comments)
 
   return {
-    site: str(o.site, 20) || '知乎',
+    site: str(o.site, 20),
     theme: o.theme === 'dark' ? 'dark' : 'light',
     background: normalizeBackground(o.background),
     author: str(o.author, 30) || '匿名用户',
@@ -114,7 +115,7 @@ export function parseForumMaterial(raw: string, postFallback = ''): ForumMateria
   }
 
   const material = normalizeForumMaterial(data, postFallback)
-  if (!material) throw new Error('模型返回的论坛素材缺少标题或主帖，请重新生成')
+  if (!material) throw new Error('模型返回的论坛素材缺少主帖正文，请重新生成')
   return material
 }
 

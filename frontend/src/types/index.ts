@@ -574,6 +574,22 @@ export interface ForumPadding {
 /** 论坛形式的版式配置 */
 export interface ForumConfig {
   padding: ForumPadding
+  /** 标题字号（px） */
+  titleFontSize: number
+  /** 标题颜色；空串沿用正文文字颜色 */
+  titleColor: string
+  /** 标题上边距（字号倍数）；标题为空时整个标题块不占位置 */
+  titleMarginTop: number
+  /** 标题下边距（字号倍数） */
+  titleMarginBottom: number
+  /** 新建帖子材料的默认页面标签；编辑器里「设为默认」写入，随配置持久化 */
+  defaultSite: string
+  /** 页面标签字号（px） */
+  siteFontSize: number
+  /** 页面标签颜色；空串跟随主题强调色 */
+  siteColor: string
+  /** 页面标签左缩进（画布宽度的比例），只在页眉那一行内左右移动 */
+  siteInset: number
   /** 正文文字颜色；空串表示跟随浅色/暗色主题 */
   textColor: string
 }
@@ -605,7 +621,7 @@ export function defaultForumBackground(): ForumBackground {
 
 /** 论坛帖子体材料，由模型返回并可在界面逐字段修改。 */
 export interface ForumMaterial {
-  /** 页面左上角标签（默认「知乎」），可在编辑内容里改 */
+  /** 页面左上角标签，可在编辑内容里改；空串表示不画文字 */
   site: string
   /** 页面主题，默认浅色 */
   theme: ForumTheme
@@ -679,7 +695,7 @@ export interface Page {
   blocks: Block[]
   /** 仅论坛页：已测量好的帖子块 */
   forumBlocks?: ForumBlock[]
-  /** 仅论坛页：左上角页面标签（默认「知乎」） */
+  /** 仅论坛页：左上角页面标签；空串表示不画文字 */
   forumSite?: string
   /** 仅论坛页：发帖人昵称 */
   forumAuthor?: string
@@ -1056,7 +1072,18 @@ export function defaultConfig(): StyleConfig {
       offsetY: 0,
     },
     mask: defaultMask(),
-    forum: { padding: defaultForumPadding(), textColor: '' },
+    forum: {
+      padding: defaultForumPadding(),
+      titleFontSize: 60,
+      titleColor: '',
+      titleMarginTop: 0,
+      titleMarginBottom: 0.7,
+      defaultSite: '小说',
+      siteFontSize: 38,
+      siteColor: '',
+      siteInset: 0.05,
+      textColor: '',
+    },
     text: {
       fontFamily: '',
       fontSource: 'system',

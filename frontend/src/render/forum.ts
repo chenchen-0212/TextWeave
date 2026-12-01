@@ -170,7 +170,7 @@ function drawHeader(
   ctx.textAlign = 'left'
 }
 
-/** 顶部页眉：左侧站点标签固定内缩，不随正文边距移动；没有返回按钮。 */
+/** 顶部页眉：标签按配置的左缩进画在这一行内，不随正文边距移动；没有返回按钮。 */
 function drawTopBar(
   ctx: CanvasRenderingContext2D,
   cfg: StyleConfig,
@@ -182,14 +182,15 @@ function drawTopBar(
   applyFont(
     ctx,
     cfg.text.fontFamily,
-    Math.round(cfg.text.fontSize * 0.8),
+    cfg.forum?.siteFontSize ?? 38,
     700,
-    palette.accent,
+    cfg.forum?.siteColor || palette.accent,
     cfg.text.letterSpacing,
   )
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(site || '知乎', labelInset, topBar / 2)
+  // 空标签不画文字，页眉分隔线保留
+  ctx.fillText(site, labelInset, topBar / 2)
   line(ctx, topBar, 0, cfg.canvas.width, palette.divider, 1.5)
 }
 
@@ -265,14 +266,14 @@ export function drawForumPage(
   if (bgImage && page.forumBg?.path) {
     drawBackground(ctx, bgImage.image, bgImage.width, bgImage.height, page.forumBg, width, height)
   }
-  drawTopBar(ctx, cfg, topBar, frame.labelInset, page.forumSite ?? '知乎', palette)
+  drawTopBar(ctx, cfg, topBar, frame.labelInset, page.forumSite ?? '', palette)
   if (blocks.length === 0) return topBar
 
   const x = frame.left
   const maxW = frame.geo.availW
   const author = page.forumAuthor ?? '匿名用户'
-  // 未自定义时跟随主题；自定义后标题、正文、昵称与书评统一使用该颜色
-  const color = cfg.forum?.textColor || palette.text
+  // 正文颜色只作用于主帖正文；标题有独立颜色，昵称与书评跟随主题
+  const bodyColor = cfg.forum?.textColor || palette.text
   let y = topBar + frame.top
 
   for (const block of blocks) {
@@ -280,7 +281,7 @@ export function drawForumPage(
 
     switch (block.role) {
       case 'header':
-        drawHeader(ctx, block, x, top, maxW, cfg, author, palette, color, avatar)
+        drawHeader(ctx, block, x, top, maxW, cfg, author, palette, palette.text, avatar)
         break
 
       case 'title':
@@ -289,10 +290,11 @@ export function drawForumPage(
           cfg.text.fontFamily,
           block.fontSize,
           block.fontWeight,
-          color,
+          cfg.forum?.titleColor || palette.text,
           cfg.text.letterSpacing,
         )
-        drawLines(ctx, block.lines, x, top, block.lineHeight)
+        // headHeight 是标题上边距，首行从这里往下画
+        drawLines(ctx, block.lines, x, top + block.headHeight, block.lineHeight)
         break
 
       case 'post':
@@ -301,7 +303,7 @@ export function drawForumPage(
           cfg.text.fontFamily,
           block.fontSize,
           block.fontWeight,
-          color,
+          bodyColor,
           cfg.text.letterSpacing,
         )
         drawLines(ctx, block.lines, x, top, block.lineHeight)
@@ -323,7 +325,7 @@ export function drawForumPage(
         break
 
       case 'comment':
-        drawReviewCard(ctx, block, x, top, maxW, cfg, palette, color)
+        drawReviewCard(ctx, block, x, top, maxW, cfg, palette, palette.text)
         break
     }
 

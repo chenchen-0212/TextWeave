@@ -562,9 +562,15 @@ export const useAppStore = defineStore('app', () => {
    *  3. 封面结构从 v1 到 v2 的迁移逻辑只写了一遍，这里直接复用
    * keepLocalPaths 为 true 是因为这是本机自己的数据，封面图与输出目录的路径要保留。
    */
-  function mergeConfig(saved: Partial<StyleConfig>): void {
+  function mergeConfig(
+    saved: Partial<StyleConfig>,
+    opts: { keepDefaultSite?: boolean } = {},
+  ): void {
     try {
+      const site = cfg.forum.defaultSite
       const clean = sanitizeConfig(saved, { keepLocalPaths: true })
+      // 默认标签是全局偏好：历史/队列恢复不能把它改回快照里的旧值
+      if (opts.keepDefaultSite) clean.forum.defaultSite = site
       Object.assign(cfg, clean)
     } catch {
       // 配置损坏时保持默认值，不影响启动
@@ -1730,7 +1736,9 @@ export const useAppStore = defineStore('app', () => {
   async function restoreHistory(id: string): Promise<void> {
     const entry = exportHistory.value.find((h) => h.id === id)
     if (!entry) return
-    if (entry.config) mergeConfig(JSON.parse(JSON.stringify(entry.config)))
+    if (entry.config) {
+      mergeConfig(JSON.parse(JSON.stringify(entry.config)), { keepDefaultSite: true })
+    }
     // 快照里已经是当时导出的正文，按原文恢复，避免被当前风格缓存劫持
     setSourceText(entry.text)
     outputForm.value = entry.form ?? 'text'
@@ -1823,7 +1831,10 @@ export const useAppStore = defineStore('app', () => {
   // ------------------------------------------------------------ 重置
 
   function resetConfig(): void {
+    // 默认标签是全局偏好，不随参数重置
+    const site = cfg.forum.defaultSite
     Object.assign(cfg, defaultConfig())
+    cfg.forum.defaultSite = site
     scheduleRebuild(0)
   }
 
@@ -1868,6 +1879,8 @@ export const useAppStore = defineStore('app', () => {
   function applyTemplate(next: StyleConfig): { fontFallback: boolean } {
     const sanitized = sanitizeConfig(next, { keepLocalPaths: true })
     sanitized.export.dir = cfg.export.dir
+    // 默认标签是本机偏好，套用模板不改变它
+    sanitized.forum.defaultSite = cfg.forum.defaultSite
     const fontFallback = resolveTemplateFont(sanitized.text)
 
     const before = new Set(

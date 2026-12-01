@@ -19,7 +19,7 @@ const originalTitle = store.forumMaterials[props.styleName]?.title ?? ''
 
 function clone(m: ForumMaterial | undefined): ForumMaterial {
   const src: ForumMaterial = m ?? {
-    site: '知乎',
+    site: store.cfg.forum.defaultSite,
     theme: 'light',
     background: defaultForumBackground(),
     author: '匿名用户',
@@ -34,9 +34,10 @@ function clone(m: ForumMaterial | undefined): ForumMaterial {
 }
 
 const draft = reactive<ForumMaterial>(clone(store.forumMaterials[props.styleName]))
-const invalid = computed(() => !draft.title.trim() || !draft.post.trim())
+/** 标题与页面标签允许为空，只有主帖是必填 */
+const invalid = computed(() => !draft.post.trim())
 
-/** 自动保存：草稿改动后短延迟提交，标题/主帖为空时保留上一次有效内容 */
+/** 自动保存：草稿改动后短延迟提交，主帖为空时保留上一次有效内容 */
 let closed = false
 let commitTimer: number | undefined
 let lastCommittedKey = ''
@@ -44,9 +45,9 @@ let lastCommittedKey = ''
 function buildMaterial(): ForumMaterial | null {
   const title = draft.title.trim()
   const post = draft.post.trim()
-  if (!title || !post) return null
+  if (!post) return null
   return {
-    site: draft.site.trim().slice(0, 20) || '知乎',
+    site: draft.site.trim().slice(0, 20),
     theme: draft.theme,
     background: { ...draft.background },
     author: draft.author.trim().slice(0, 30) || '匿名用户',
@@ -122,6 +123,12 @@ async function pickAvatar(): Promise<void> {
   }
 }
 
+/** 把当前标签写进配置默认值，之后新生成的帖子沿用 */
+function setDefaultSite(): void {
+  store.cfg.forum.defaultSite = draft.site.trim()
+  store.notify('已设为默认页面标签', 'success')
+}
+
 function avatarName(path: string): string {
   return path.split(/[\\/]/).pop() || path
 }
@@ -151,8 +158,8 @@ async function generateReviews(): Promise<void> {
   if (reviewLoading.value) return
   const title = draft.title.trim()
   const post = draft.post.trim()
-  if (!title || !post) {
-    store.notify('先填写标题和主帖正文', 'error')
+  if (!post) {
+    store.notify('先填写主帖正文', 'error')
     return
   }
 
@@ -172,18 +179,32 @@ async function generateReviews(): Promise<void> {
 </script>
 
 <template>
-  <ModalDialog title="编辑论坛素材" :subtitle="styleName" @close="closeDialog">
+  <ModalDialog
+    title="编辑论坛素材"
+    :subtitle="styleName"
+    :close-on-backdrop="false"
+    @close="closeDialog"
+  >
     <div class="field-stack">
       <div class="field">
         <div class="field-label">页面标签（预览左上角）</div>
-        <div class="field-control">
+        <div class="field-control avatar-row">
           <input
             :value="draft.site"
             type="text"
             maxlength="20"
-            placeholder="知乎"
+            placeholder="小说"
+            style="flex: 1; min-width: 0"
             @input="draft.site = ($event.target as HTMLInputElement).value"
           />
+          <button
+            class="btn sm ghost"
+            type="button"
+            title="之后新生成的帖子默认使用这个标签"
+            @click="setDefaultSite"
+          >
+            设为默认
+          </button>
         </div>
       </div>
 
@@ -312,7 +333,9 @@ async function generateReviews(): Promise<void> {
         ></textarea>
       </div>
 
-      <div class="field-hint">修改即时生效并按新内容重新分页；只影响当前这份素材，不会改原文。</div>
+      <div class="field-hint">
+        修改即时生效并按新内容重新分页；只影响当前这份素材，不会改原文。标题与页面标签可留空。
+      </div>
     </div>
 
     <template #footer>
@@ -320,7 +343,7 @@ async function generateReviews(): Promise<void> {
         <span class="footer-hint" :class="{ warn: invalid }">
           {{
             invalid
-              ? '标题和主帖不能为空，修改暂未生效'
+              ? '主帖不能为空，修改暂未生效'
               : '修改即时生效，关闭后写入历史记录'
           }}
         </span>

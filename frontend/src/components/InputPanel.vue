@@ -165,6 +165,43 @@ const pageHint = computed(() => {
         ></textarea>
       </div>
 
+      <div class="style-block">
+        <div class="style-head">
+          <span class="style-name">女频细节</span>
+          <span class="grow" />
+          <button
+            v-if="store.storyDetails"
+            class="btn sm ghost"
+            type="button"
+            @click="store.setStoryDetails('')"
+          >
+            清空
+          </button>
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="ai.detailsLoading || !store.text.trim()"
+            :title="
+              !store.text.trim()
+                ? '先在下方输入原文'
+                : '从原文抽取称谓、物件、时间、动作与旁人反应，注入后续生成'
+            "
+            @click="ai.extractDetails()"
+          >
+            {{ ai.detailsLoading ? '抽取中…' : store.storyDetails ? '重新抽取' : '抽取细节' }}
+          </button>
+        </div>
+        <textarea
+          v-model="store.storyDetails"
+          class="content-input style-content detail-content"
+          spellcheck="false"
+          placeholder="点「抽取细节」从原文提取称谓、物件、时间、动作、旁人反应；也可以自己写。留空则不注入。"
+        ></textarea>
+        <div class="style-hint">
+          只写原文已有的事实；抽取或修改后需重新生成素材才会生效。换原文后需重新抽取。
+        </div>
+      </div>
+
       <div
         v-if="store.outputForm === 'text' && store.textStyle !== ORIGINAL_STYLE"
         class="style-block"
@@ -356,6 +393,17 @@ const pageHint = computed(() => {
 
 textarea.style-content {
   min-height: 140px;
+}
+
+textarea.detail-content {
+  min-height: 96px;
+}
+
+.style-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
 }
 
 .forum-summary {

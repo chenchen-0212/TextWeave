@@ -22,6 +22,46 @@ export function stripFence(s: string): string {
   return out.trim()
 }
 
+/**
+ * 面向读者/用户的反问、求互动、求评论。
+ *
+ * 只删「有明确读者称呼 + 提问/求建议」的句子，避免误伤剧情内对话：
+ * 「你们先走吧」保留，「你们说是不是？」删除；「他问我该怎么办」保留。
+ */
+const READER_MARKS =
+  /(评论区|屏幕前|看到这里|姐妹们|家人们|各位|你们说|你们觉得|大家说|大家觉得|你觉得|你认为|你说呢|换作是你|换成是你|如果是你|要是你)/
+const ASK_MARKS = /(说|觉得|认为|会|敢|能|是不是|对不对|怎么办|怎么选|聊聊|告诉我|评评理)/
+const END_ASK = /(我该怎么办|我该怎么做|求分析|求建议|求支招|求评理)[？?！!。.\s]*$/
+
+/** 清理主帖里面向读者的反问与求助句；返回清理后的正文。 */
+export function stripReaderQuestions(post: string): string {
+  const text = post ?? ''
+  if (!text.trim()) return text
+
+  // 按句末标点切句并保留标点；无标点的长段仍作为一个整体。
+  // 先过滤空串，否则末尾空匹配会让「最后一句」的索引判断失效。
+  const sentences = (text.match(/[^。！？!?]*[。！？!?]?/g) ?? [text]).filter(
+    (s) => s.trim().length > 0,
+  )
+  const kept = sentences.filter((sentence, index) => {
+    const s = sentence.trim()
+    if (!s) return false
+    // 明确在跟读者说话，且带提问/互动
+    if (READER_MARKS.test(s) && (ASK_MARKS.test(s) || /[？?]/.test(s))) return false
+    // 结尾的求助句：只删整段最后一句，剧情内的「问我」不删
+    if (END_ASK.test(s) && index === sentences.length - 1) {
+      if (!/(问|告诉|对).{0,4}(我|他|她)/.test(s)) return false
+    }
+    return true
+  })
+
+  return kept
+    .join('')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.trim().slice(0, max) : ''
 }
@@ -78,10 +118,15 @@ export function normalizeForumMaterial(
 
   const title = str(o.title, MAX_TITLE)
   // 传了 postFallback 就强制用传入正文（原文模式），不接受模型自己改写的 post
-  const post = postFallback.trim()
+  const rawPost = postFallback.trim()
     ? postFallback.trim().slice(0, MAX_POST)
     : str(o.post, MAX_POST)
-  if (!post) return null
+  if (!rawPost) return null
+
+  // 生成、历史恢复与队列恢复都清理面向读者的反问；「原文」模式逐字保留用户正文。
+  // 清理后为空说明整段都是互动话术，保留原样交给用户判断，不静默丢内容。
+  const cleanedPost = postFallback.trim() ? rawPost : stripReaderQuestions(rawPost)
+  const post = cleanedPost.trim() ? cleanedPost : rawPost
 
   const comments = normalizeComments(o.comments)
 
@@ -89,7 +134,8 @@ export function normalizeForumMaterial(
     site: str(o.site, 20),
     theme: o.theme === 'dark' ? 'dark' : 'light',
     background: normalizeBackground(o.background),
-    author: str(o.author, 30) || '匿名用户',
+    // 空昵称是合法值：渲染层据此隐藏整个发帖人一行
+    author: str(o.author, 30),
     avatarPath: str(o.avatarPath, 500),
     title,
     post,

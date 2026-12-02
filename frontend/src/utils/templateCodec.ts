@@ -216,6 +216,9 @@ export function sanitizeConfig(
     titleMarginTop: num(fo.titleMarginTop, d.forum.titleMarginTop, 0, 3),
     titleMarginBottom: num(fo.titleMarginBottom, d.forum.titleMarginBottom, 0, 3),
     defaultSite: str(fo.defaultSite, d.forum.defaultSite, 20),
+    defaultAuthor: str(fo.defaultAuthor, d.forum.defaultAuthor, 30),
+    // 头像路径是本机资源：只在本机模板/配置里保留，分享码与外部导入剥离
+    defaultAvatarPath: keepPaths ? str(fo.defaultAvatarPath, '', 500) : '',
     siteFontSize: int(fo.siteFontSize, d.forum.siteFontSize, 8, 100),
     siteColor: color(fo.siteColor, ''),
     siteInset: num(fo.siteInset, d.forum.siteInset, 0, 0.9),

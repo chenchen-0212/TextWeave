@@ -164,18 +164,35 @@ export function buildChatBlocks(
   const gapAfter = Math.round(base * c.gapRatio)
   const avatarCol = c.showAvatar ? c.avatarSize + Math.round(base * 0.25) : 0
   const bubbleMaxW = Math.max(base * 3, Math.round(availW * c.bubbleMaxWidth) - avatarCol)
-  const textMaxW = Math.max(base * 2, bubbleMaxW - c.bubblePadX * 2)
 
   const out: ChatBlock[] = []
   let prev: ChatMessage | null = null
 
   for (let i = 0; i < material.messages.length; i++) {
     const m = material.messages[i]
-    const lines = measure(m.text, base, cfg.text.fontWeight, textMaxW, cfg, metrics)
+    const isSystem = m.side === 'system'
+    // system 是时间/场景提示：比人物气泡小、居中、无气泡背景，类似微信时间戳
+    const msgSize = isSystem ? Math.max(16, Math.round(base * 0.68)) : base
+    const msgLineHeight = isSystem ? Math.round(msgSize * 1.4) : lineHeight
+    const msgPadX = isSystem ? 0 : c.bubblePadX
+    const msgPadY = isSystem ? 0 : c.bubblePadY
+    const maxBubbleW = isSystem ? Math.max(base * 4, Math.round(availW * 0.9)) : bubbleMaxW
+    const maxTextW = Math.max(base * 2, maxBubbleW - msgPadX * 2)
+    const lines = measure(
+      m.text,
+      msgSize,
+      isSystem ? 400 : cfg.text.fontWeight,
+      maxTextW,
+      cfg,
+      metrics,
+    )
     if (lines.length === 0) continue
 
-    const bubbleW = Math.min(bubbleMaxW, Math.ceil(longestLine(lines)) + c.bubblePadX * 2)
-    const bubbleH = lines.length * lineHeight + c.bubblePadY * 2
+    const bubbleW = Math.min(maxBubbleW, Math.ceil(longestLine(lines)) + msgPadX * 2)
+    const bubbleH = lines.length * msgLineHeight + msgPadY * 2
+    // 无气泡背景，靠块前/块后留白与人物消息拉开距离
+    const gapBefore = isSystem ? Math.round(base * c.gapRatio * 1.2) : 0
+    const blockGapAfter = isSystem ? Math.round(gapAfter * 1.6) : gapAfter
 
     // 同一人连发时不重复昵称与时间，高度账也一起省掉
     const sameAsPrev = prev !== null && prev.side === m.side && prev.author === m.author
@@ -183,7 +200,7 @@ export function buildChatBlocks(
       m.side === 'right' &&
       m.read === true &&
       !material.messages.slice(i + 1).some((x) => x.side === 'right')
-    let headHeight = m.side === 'system' ? 0 : sameAsPrev && !lastRead ? 0 : metaRowH
+    let headHeight = isSystem ? 0 : sameAsPrev && !lastRead ? 0 : metaRowH
     // 昵称、时间、已读全都不画时，这一行不占高度
     const hasMeta = c.showName || (c.showTime && Boolean(m.time)) || (lastRead && c.showRead)
     if (headHeight > 0 && !hasMeta) headHeight = 0
@@ -192,14 +209,15 @@ export function buildChatBlocks(
       side: m.side,
       author: m.author,
       lines,
-      fontSize: base,
-      lineHeight,
+      fontSize: msgSize,
+      lineHeight: msgLineHeight,
       bubbleW,
       bubbleH,
       headHeight,
       metaSize,
-      gapAfter,
-      height: headHeight + bubbleH + gapAfter,
+      gapBefore,
+      gapAfter: blockGapAfter,
+      height: gapBefore + headHeight + bubbleH + blockGapAfter,
       time: headHeight > 0 && c.showTime ? m.time : '',
       read: lastRead && c.showRead ? true : undefined,
     })

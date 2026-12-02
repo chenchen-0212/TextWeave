@@ -106,6 +106,11 @@ export const useAppStore = defineStore('app', () => {
   const text = ref('')
   /** 当前选中的素材风格；「原文」表示不优化。 */
   const textStyle = ref(ORIGINAL_STYLE)
+  /**
+   * 女频细节卡：用户抽取或手写后，作为所有生成的补充事实。
+   * 只存内存，不随模板与分享码外传；换原文时清空。
+   */
+  const storyDetails = ref('')
   /** 各风格的优化正文与生成态；键固定，模板里可直接 v-model */
   const styleTexts = reactive<Record<string, { text: string; loading: boolean }>>(
     Object.fromEntries(TEXT_STYLES.map((s) => [s.name, { text: '', loading: false }])),
@@ -674,6 +679,10 @@ export const useAppStore = defineStore('app', () => {
     if (!cfg.export.dir && configDir.value) {
       cfg.export.dir = configDir.value
     }
+
+    // 7) 旧版本配置没有新增字段（如论坛发帖人默认值）：启动后回写一次，
+    //    让新字段落盘，下次启动不必依赖默认值兜底。
+    scheduleSave()
   }
 
   /**
@@ -691,9 +700,15 @@ export const useAppStore = defineStore('app', () => {
   ): void {
     try {
       const site = cfg.forum.defaultSite
+      const author = cfg.forum.defaultAuthor
+      const avatarPath = cfg.forum.defaultAvatarPath
       const clean = sanitizeConfig(saved, { keepLocalPaths: true })
-      // 默认标签是全局偏好：历史/队列恢复不能把它改回快照里的旧值
-      if (opts.keepDefaultSite) clean.forum.defaultSite = site
+      // 页面标签、发帖人昵称与头像是全局偏好：历史/队列恢复不能改回快照里的旧值
+      if (opts.keepDefaultSite) {
+        clean.forum.defaultSite = site
+        clean.forum.defaultAuthor = author
+        clean.forum.defaultAvatarPath = avatarPath
+      }
       Object.assign(cfg, clean)
     } catch {
       // 配置损坏时保持默认值，不影响启动
@@ -1075,6 +1090,7 @@ export const useAppStore = defineStore('app', () => {
   function setSourceText(next: string): void {
     text.value = next
     textStyle.value = ORIGINAL_STYLE
+    storyDetails.value = ''
     for (const st of Object.values(styleTexts)) {
       st.text = ''
       st.loading = false
@@ -1095,6 +1111,11 @@ export const useAppStore = defineStore('app', () => {
   function setChatResult(style: string, material: ChatMaterial): void {
     chatMaterials[style] = material
     scheduleRebuild(0)
+  }
+
+  /** 写回女频细节卡；空串表示不再注入。 */
+  function setStoryDetails(next: string): void {
+    storyDetails.value = next
   }
 
   function clearText(): void {
@@ -2064,10 +2085,14 @@ export const useAppStore = defineStore('app', () => {
   // ------------------------------------------------------------ 重置
 
   function resetConfig(): void {
-    // 默认标签是全局偏好，不随参数重置
+    // 页面标签、发帖人昵称与头像是全局偏好，不随参数重置
     const site = cfg.forum.defaultSite
+    const author = cfg.forum.defaultAuthor
+    const avatarPath = cfg.forum.defaultAvatarPath
     Object.assign(cfg, defaultConfig())
     cfg.forum.defaultSite = site
+    cfg.forum.defaultAuthor = author
+    cfg.forum.defaultAvatarPath = avatarPath
     scheduleRebuild(0)
   }
 
@@ -2112,8 +2137,10 @@ export const useAppStore = defineStore('app', () => {
   function applyTemplate(next: StyleConfig): { fontFallback: boolean } {
     const sanitized = sanitizeConfig(next, { keepLocalPaths: true })
     sanitized.export.dir = cfg.export.dir
-    // 默认标签是本机偏好，套用模板不改变它
+    // 页面标签、发帖人昵称与头像是本机偏好，套用模板不改变它们
     sanitized.forum.defaultSite = cfg.forum.defaultSite
+    sanitized.forum.defaultAuthor = cfg.forum.defaultAuthor
+    sanitized.forum.defaultAvatarPath = cfg.forum.defaultAvatarPath
     const fontFallback = resolveTemplateFont(sanitized.text)
 
     const before = new Set(
@@ -2158,6 +2185,8 @@ export const useAppStore = defineStore('app', () => {
     text,
     activeText,
     textStyle,
+    storyDetails,
+    setStoryDetails,
     styleTexts,
     outputForm,
     forumMaterials,

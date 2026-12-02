@@ -22,8 +22,8 @@ function clone(m: ForumMaterial | undefined): ForumMaterial {
     site: store.cfg.forum.defaultSite,
     theme: 'light',
     background: defaultForumBackground(),
-    author: '匿名用户',
-    avatarPath: '',
+    author: store.cfg.forum.defaultAuthor ?? '匿名用户',
+    avatarPath: store.cfg.forum.defaultAvatarPath ?? '',
     title: '',
     post: '',
     comments: [],
@@ -50,7 +50,8 @@ function buildMaterial(): ForumMaterial | null {
     site: draft.site.trim().slice(0, 20),
     theme: draft.theme,
     background: { ...draft.background },
-    author: draft.author.trim().slice(0, 30) || '匿名用户',
+    // 空昵称是合法值：渲染层据此隐藏整个发帖人一行
+    author: draft.author.trim().slice(0, 30),
     avatarPath: draft.avatarPath,
     title,
     post,
@@ -126,7 +127,32 @@ async function pickAvatar(): Promise<void> {
 /** 把当前标签写进配置默认值，之后新生成的帖子沿用 */
 function setDefaultSite(): void {
   store.cfg.forum.defaultSite = draft.site.trim()
+  // 当前预览与默认值保持一致，不等防抖
+  draft.site = store.cfg.forum.defaultSite
+  commitNow()
   store.notify('已设为默认页面标签', 'success')
+}
+
+/** 昵称留空也允许设为默认：新帖据此隐藏发帖人一行。 */
+function setDefaultAuthor(): void {
+  const author = draft.author.trim().slice(0, 30)
+  store.cfg.forum.defaultAuthor = author
+  // 与页面标签一致：写默认值的同时让当前预览立即按这个值重排
+  draft.author = author
+  commitNow()
+  store.notify(
+    author ? '已设为默认发帖人昵称' : '默认昵称已清空，新帖将不显示发帖人一行',
+    'success',
+  )
+}
+
+function setDefaultAvatar(): void {
+  if (!draft.avatarPath) return
+  store.cfg.forum.defaultAvatarPath = draft.avatarPath
+  // 当前预览同步使用这个头像
+  draft.avatarPath = store.cfg.forum.defaultAvatarPath
+  commitNow()
+  store.notify('已设为默认发帖人头像', 'success')
 }
 
 function avatarName(path: string): string {
@@ -245,14 +271,26 @@ async function generateReviews(): Promise<void> {
 
       <div class="field">
         <div class="field-label">发帖人昵称</div>
-        <div class="field-control">
+        <div class="field-control avatar-row">
           <input
             :value="draft.author"
             type="text"
             maxlength="30"
-            placeholder="匿名用户"
+            placeholder="留空则不显示发帖人一行"
+            style="flex: 1; min-width: 0"
             @input="draft.author = ($event.target as HTMLInputElement).value"
           />
+          <button
+            class="btn sm ghost"
+            type="button"
+            title="之后新生成的帖子默认使用这个昵称；留空则新帖不显示发帖人一行"
+            @click="setDefaultAuthor"
+          >
+            设为默认
+          </button>
+        </div>
+        <div class="field-hint">
+          默认昵称：{{ store.cfg.forum.defaultAuthor || '不显示发帖人' }}
         </div>
       </div>
 
@@ -267,10 +305,26 @@ async function generateReviews(): Promise<void> {
             v-if="draft.avatarPath"
             class="btn sm ghost"
             type="button"
+            title="之后新生成的帖子默认使用这个头像"
+            @click="setDefaultAvatar"
+          >
+            设为默认
+          </button>
+          <button
+            v-if="draft.avatarPath"
+            class="btn sm ghost"
+            type="button"
             @click="draft.avatarPath = ''"
           >
             移除
           </button>
+        </div>
+        <div class="field-hint">
+          默认头像：{{
+            store.cfg.forum.defaultAvatarPath
+              ? avatarName(store.cfg.forum.defaultAvatarPath)
+              : '昵称首字'
+          }}
         </div>
       </div>
 

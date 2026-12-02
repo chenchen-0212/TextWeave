@@ -74,15 +74,81 @@ function normalizeMessages(raw: unknown): ChatMessage[] {
       const m = (it ?? {}) as Record<string, unknown>
       const side = sideOf(m.side)
       const text = str(m.text, MAX_TEXT)
+      const isSystem = side === 'system'
       return {
         side,
-        author: str(m.author, MAX_NAME) || (side === 'right' ? '我' : side === 'left' ? '对方' : ''),
+        author: isSystem
+          ? ''
+          : str(m.author, MAX_NAME) || (side === 'right' ? '我' : side === 'left' ? '对方' : ''),
         text,
-        time: str(m.time, MAX_TIME),
+        // system 只承载场景/时间，不参与昵称、时间与已读的绘制
+        time: isSystem ? '' : str(m.time, MAX_TIME),
         read: side === 'right' && m.read === true ? true : undefined,
       }
     })
     .filter((m) => m.text.length > 0)
+}
+
+/** 带括号的场景：`【病房门口】`、`[客厅]`、`（医院）` */
+const SCENE_BRACKET = /^[【\[［(（]\s*[^】\]］)）]{2,24}\s*[】\]］)）]$/
+/** 时间 / 场景开头：`三天后 病房门口`、`次日：走廊`、`场景 客厅` */
+const SCENE_TIME =
+  /^(第?[一二三四五六七八九十百千0-9]+[天日年周月](?:后|前|之后|以前)?|次日|翌日|当天|当晚|夜里|深夜|凌晨|清晨|早上|中午|下午|傍晚|晚上|与此同时|画面一转|场景|地点)[\s:：,，、-]*(.{0,24})$/
+
+/** 一行文字是否像独立场景/时间提示（不是人物台词）。 */
+function looksLikeScene(line: string): boolean {
+  const s = line.trim()
+  if (!s || s.length > 30) return false
+  if (SCENE_BRACKET.test(s)) return true
+  if (!SCENE_TIME.test(s)) return false
+  // 带句末标点的通常是叙事句，不拆
+  return !/[。！？!?]$/.test(s)
+}
+
+function asSystemMessage(text: string): ChatMessage {
+  return { side: 'system', author: '', text: text.trim(), time: '', read: undefined }
+}
+
+/**
+ * 把人物消息开头的场景/时间拆成独立的 system 消息。
+ *
+ * 模型经常把「三天后 病房门口」写进人物消息第一行，渲染时就叠在气泡上方。
+ * 这里只拆明确像场景的行（短、无句末标点、括号或时间开头），
+ * 剧情内的普通句子不动。
+ */
+function splitScenePrefixes(messages: ChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = []
+  for (const m of messages) {
+    if (m.side === 'system') {
+      out.push(asSystemMessage(m.text))
+      continue
+    }
+
+    const lines = m.text.split(/\r?\n/)
+    const scenes: string[] = []
+    let i = 0
+    // 最多拆两行，避免把整段叙事误当成场景
+    while (i < lines.length - 1 && scenes.length < 2 && looksLikeScene(lines[i])) {
+      scenes.push(lines[i].trim())
+      i++
+    }
+
+    const rest = lines.slice(i).join('\n').trim()
+    if (scenes.length > 0 && rest) {
+      for (const scene of scenes) out.push(asSystemMessage(scene))
+      out.push({ ...m, text: rest })
+      continue
+    }
+
+    // 整条就是场景，但被标成了人物消息：转成 system
+    if (looksLikeScene(m.text)) {
+      out.push(asSystemMessage(m.text))
+      continue
+    }
+
+    out.push(m)
+  }
+  return out
 }
 
 /** 头像映射：角色名 → 本机路径；空路径丢弃，避免给渲染层塞无效条目。 */
@@ -109,8 +175,11 @@ export function normalizeChatMaterial(raw: unknown): ChatMaterial | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
 
-  const messages = normalizeMessages(o.messages)
-  if (messages.length === 0) return null
+  // 场景/时间从人物消息里拆出来，保证渲染时是独立居中气泡；
+  // 拆分可能多出消息，按原上限再裁一次。
+  const messages = splitScenePrefixes(normalizeMessages(o.messages)).slice(0, MAX_MESSAGES)
+  // 只有 system、没有人物对话时视为无效材料，避免导出空白页
+  if (messages.length === 0 || !messages.some((m) => m.side !== 'system')) return null
 
   return {
     title: str(o.title, MAX_TITLE),

@@ -781,6 +781,19 @@ function testForumLayout() {
   )
   check('原文模式强制使用传入正文', pinned.post === '用户原文一字不改')
 
+  const cleaned = forumMaterial.stripReaderQuestions('他走了。你觉得呢？我该怎么办？')
+  check(
+    '正文清掉面向读者的反问与求助',
+    !cleaned.includes('你觉得呢') && !cleaned.includes('我该怎么办') && cleaned.includes('他走了'),
+    cleaned,
+  )
+  const kept = forumMaterial.stripReaderQuestions('他问我该怎么办。你们先走吧。')
+  check(
+    '剧情内提问与普通陈述不被误删',
+    kept.includes('他问我该怎么办') && kept.includes('你们先走吧'),
+    kept,
+  )
+
   const reviews = forumMaterial.parseForumReviews(
     '```json\n{"comments":[{"author":"晚风","content":"看到最后一段破防了。"}]}\n```',
   )
@@ -830,6 +843,33 @@ function testForumLayout() {
   const empty = formLayout.buildForumLayout(null, cfg, makeMetrics())
   check('没有材料时不拿原文冒充论坛页', empty.pages.length === 0)
 
+  const emptyAuthor = forumMaterial.parseForumMaterial('{"title":"t","post":"p","author":""}')
+  check('空昵称解析后仍为空（用于隐藏发帖人一行）', emptyAuthor.author === '')
+
+  const withAuthor = formLayout.buildForumLayout(
+    { ...material, author: '林岚' },
+    cfg,
+    makeMetrics(),
+  )
+  check(
+    '有昵称时生成发帖人头块',
+    withAuthor.pages
+      .filter((p) => p.kind === 'forum')
+      .some((p) => p.forumBlocks.some((b) => b.role === 'header')),
+  )
+
+  const withoutAuthor = formLayout.buildForumLayout(
+    { ...material, author: '' },
+    cfg,
+    makeMetrics(),
+  )
+  check(
+    '昵称为空时不生成发帖人头块',
+    withoutAuthor.pages
+      .filter((p) => p.kind === 'forum')
+      .every((p) => p.forumBlocks.every((b) => b.role !== 'header')),
+  )
+
   // 背景颜色模板：查表取色，未知 id 一律回退跟随主题
   check('默认模板返回 null（跟随主题）', types.forumBgColor('default', 'light') === null)
   check(
@@ -875,6 +915,58 @@ function testChatLayout() {
   check('代码围栏包裹的 JSON 能解析', parsed.title === '病房门口' && parsed.messages.length === 4)
   check('side=me 归一为本人', parsed.messages[1].side === 'right', parsed.messages[1].side)
   check('单条消息被裁到上限', parsed.messages[3].text.length === 400, String(parsed.messages[3].text.length))
+
+  const sceneSplit = chatMaterial.parseChatMaterial(
+    JSON.stringify({
+      title: '场景',
+      messages: [
+        { side: 'left', author: '林岚', text: '三天后 病房门口\n她醒了。', time: '09:12' },
+        { side: 'right', author: '我', text: '嗯。' },
+      ],
+    }),
+  )
+  check(
+    '场景前缀拆成独立 system 消息',
+    sceneSplit.messages[0].side === 'system' &&
+      sceneSplit.messages[0].text === '三天后 病房门口' &&
+      sceneSplit.messages[1].side === 'left' &&
+      sceneSplit.messages[1].text === '她醒了。',
+    JSON.stringify(sceneSplit.messages.map((m) => [m.side, m.text])),
+  )
+  check(
+    'system 消息不带作者与时间',
+    sceneSplit.messages[0].author === '' && sceneSplit.messages[0].time === '',
+  )
+
+  const bracketScene = chatMaterial.parseChatMaterial(
+    JSON.stringify({
+      title: '括号场景',
+      messages: [
+        { side: 'left', author: '林岚', text: '【客厅】\n他把杯子摔了。' },
+        { side: 'right', author: '我', text: '嗯。' },
+      ],
+    }),
+  )
+  check(
+    '括号场景也能拆出独立 system',
+    bracketScene.messages[0].side === 'system' && bracketScene.messages[0].text === '【客厅】',
+    JSON.stringify(bracketScene.messages.map((m) => [m.side, m.text])),
+  )
+
+  const sysCfg = defaultConfig()
+  const sysBlocks = chatLayout.buildChatBlocks(sceneSplit, sysCfg, makeMetrics(), 900)
+  const sysBlock = sysBlocks.find((b) => b.side === 'system')
+  check(
+    'system 气泡独立成块且有块前留白',
+    Boolean(sysBlock) && sysBlock.headHeight === 0 && (sysBlock.gapBefore || 0) > 0,
+    JSON.stringify(sysBlock),
+  )
+  check('system 字号小于人物气泡', Boolean(sysBlock) && sysBlock.fontSize < sysCfg.chat.fontSize)
+  check(
+    'system 无气泡背景（行高不含内边距）',
+    Boolean(sysBlock) && sysBlock.bubbleH === sysBlock.lines.length * sysBlock.lineHeight,
+    JSON.stringify(sysBlock && [sysBlock.bubbleH, sysBlock.lines.length * sysBlock.lineHeight]),
+  )
 
   let badJson = false
   try {

@@ -66,18 +66,20 @@ export function buildForumBlocks(
 
   const gapOf = (role: ForumBlockRole): number => Math.round(base * ROLE_GAP[role])
 
-  // 顶部发帖信息：渲染层画头像圆点 + 匿名昵称 + 时间
-  const headerH = Math.round(metaSize * 2.2)
-  out.push({
-    role: 'header',
-    lines: [],
-    lineHeight: 0,
-    headHeight: headerH,
-    height: headerH + gapOf('header'),
-    fontSize: metaSize,
-    fontWeight: 600,
-    meta: '刚刚',
-  })
+  // 顶部发帖信息：昵称为空时整行不生成，正文直接顶上去
+  if (material.author?.trim()) {
+    const headerH = Math.round(metaSize * 2.2)
+    out.push({
+      role: 'header',
+      lines: [],
+      lineHeight: 0,
+      headHeight: headerH,
+      height: headerH + gapOf('header'),
+      fontSize: metaSize,
+      fontWeight: 600,
+      meta: '刚刚',
+    })
+  }
 
   // 标题字号是绝对像素，与正文字号互不牵连
   const titleSize = cfg.forum?.titleFontSize ?? 60
@@ -345,7 +347,7 @@ export function buildForumLayout(
         blocks: [],
         forumBlocks: packed,
         forumSite: material.site,
-        forumAuthor: material.author || '匿名用户',
+        forumAuthor: material.author ?? '',
         forumTheme: material.theme === 'dark' ? 'dark' : 'light',
         forumBg: material.background,
         usedHeight: packed.reduce((sum, b) => sum + b.height, 0),

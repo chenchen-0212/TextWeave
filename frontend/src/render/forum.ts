@@ -292,7 +292,7 @@ export function drawForumPage(
 
   const x = frame.left
   const maxW = frame.geo.availW
-  const author = page.forumAuthor ?? '匿名用户'
+  const author = page.forumAuthor ?? ''
   // 正文颜色只作用于主帖正文；标题有独立颜色，昵称与书评跟随主题
   const bodyColor = cfg.forum?.textColor || palette.text
   let y = topBar + frame.top

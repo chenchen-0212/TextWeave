@@ -23,7 +23,6 @@ interface ChatPalette {
   selfText: string
   otherBubble: string
   otherText: string
-  systemBg: string
   inputBg: string
   /** 输入框卡片：底色 / 描边 / 聚焦描边 / 占位文字 / 工具图标 / 发送键 */
   inputCard: string
@@ -50,7 +49,6 @@ const LIGHT: ChatPalette = {
   selfText: '#FFFFFF',
   otherBubble: '#E9EDF2',
   otherText: '#121212',
-  systemBg: 'rgba(18, 18, 18, 0.06)',
   inputBg: '#F2F3F5',
   inputCard: '#FFFFFF',
   inputBorder: 'rgba(18, 18, 18, 0.10)',
@@ -76,7 +74,6 @@ const DARK: ChatPalette = {
   selfText: '#FFFFFF',
   otherBubble: '#2A2D31',
   otherText: '#E8E8E8',
-  systemBg: 'rgba(255, 255, 255, 0.07)',
   inputBg: '#15171A',
   inputCard: '#1F2226',
   inputBorder: 'rgba(255, 255, 255, 0.10)',
@@ -519,32 +516,27 @@ export function drawChatPage(
   let y = x0
 
   for (const block of blocks) {
-    const top = y
+    // system 自带块前留白，和上一条人物气泡分开，避免视觉上叠在一起
+    const top = y + (block.gapBefore ?? 0)
     if (block.side === 'system') {
-      const bx = Math.round((width - block.bubbleW) / 2)
-      ctx.save()
-      ctx.fillStyle = palette.systemBg
-      ctx.beginPath()
-      ctx.roundRect(bx, top, block.bubbleW, block.bubbleH, block.bubbleH / 2)
-      ctx.fill()
-      ctx.restore()
+      // 时间/场景提示：居中、灰色、无气泡背景，类似微信/QQ 的时间戳
       applyFont(
         ctx,
         cfg.text.fontFamily,
         block.fontSize,
         400,
-        palette.secondary,
+        palette.hint,
         cfg.text.letterSpacing,
       )
-      let ty = top + c.bubblePadY
+      let ty = top
       for (const line of block.lines) {
         if (line.text) {
           ctx.textAlign = 'center'
           ctx.fillText(line.text, width / 2, ty)
-          ctx.textAlign = 'left'
         }
         ty += block.lineHeight
       }
+      ctx.textAlign = 'left'
       y += block.height
       continue
     }

@@ -13,7 +13,7 @@ import { useAppStore } from './config'
 import { pageCanvasSize } from '../core/pageCanvas'
 import { notify } from '../utils/toast'
 import { MAX_COVERS, type ChatMaterial, type ForumComment, type ForumMaterial } from '../types'
-import { ORIGINAL_STYLE, OUTPUT_RULE, TEXT_STYLES } from '../utils/textStyle'
+import { ORIGINAL_STYLE, buildStylePrompt } from '../utils/textStyle'
 import { buildForumPrompt, FORUM_REVIEW_PROMPT } from '../utils/forumPrompt'
 import {
   forumCharCount,
@@ -22,6 +22,7 @@ import {
 } from '../utils/forumMaterial'
 import { buildChatPrompt } from '../utils/chatPrompt'
 import { chatCharCount, parseChatMaterial } from '../utils/chatMaterial'
+import { DETAIL_PROMPT, parseStoryDetails } from '../utils/detailPrompt'
 
 export interface AIConfig {
   llm: {
@@ -133,6 +134,8 @@ export const useAIStore = defineStore('ai', () => {
   const configOpen = ref(false)
   const lastError = ref('')
   const saving = ref(false)
+  /** 女频细节抽取的进行态；与各素材生成态分开，互不阻塞 */
+  const detailsLoading = ref(false)
   /** 因配置不全被挡下的生成请求，保存配置后自动续上 */
   const pendingGenerate = ref(false)
 
@@ -227,6 +230,45 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   /**
+   * 抽取女频细节。
+   *
+   * 只调用一次文本模型，结果写回 app.storyDetails；失败保留上一次结果，
+   * 不写空值，也不阻断后续素材生成。
+   */
+  async function extractDetails(): Promise<void> {
+    if (detailsLoading.value) return
+    const article = app.text.trim()
+    if (!article) {
+      lastError.value = '请先在左侧输入正文'
+      return
+    }
+
+    await load()
+    if (!llmComplete()) {
+      lastError.value = '请先配置文本模型'
+      configOpen.value = true
+      return
+    }
+
+    detailsLoading.value = true
+    try {
+      const raw = await api.optimizeText('nvren-details', {
+        article,
+        prompt: DETAIL_PROMPT,
+        useLlm: true,
+      })
+      const parsed = parseStoryDetails(raw)
+      if (!parsed) throw new Error('模型没有返回可用的细节，请重试')
+      app.setStoryDetails(parsed)
+      app.notify('女频细节已抽取，重新生成素材后生效', 'success')
+    } catch (e) {
+      lastError.value = e instanceof Error ? e.message : '女频细节抽取失败'
+    } finally {
+      detailsLoading.value = false
+    }
+  }
+
+  /**
    * 生成指定风格的素材正文。
    *
    * 已有结果且不是强制重生成时直接返回（切换风格零请求）；
@@ -243,8 +285,8 @@ export const useAIStore = defineStore('ai', () => {
       lastError.value = '请先在左侧输入正文'
       return
     }
-    const spec = TEXT_STYLES.find((s) => s.name === style)
-    if (!spec) return
+    const prompt = buildStylePrompt(style, app.storyDetails)
+    if (!prompt) return
 
     await load()
     if (!optimizeComplete()) {
@@ -257,7 +299,7 @@ export const useAIStore = defineStore('ai', () => {
     try {
       state.text = await api.optimizeText(style, {
         article,
-        prompt: `${spec.prompt}\n${OUTPUT_RULE}`,
+        prompt,
       })
       app.notify(`${style}素材已生成`, 'success')
     } catch (e) {
@@ -296,7 +338,7 @@ export const useAIStore = defineStore('ai', () => {
     try {
       const raw = await api.optimizeText(`forum:${style}`, {
         article,
-        prompt: buildForumPrompt(style),
+        prompt: buildForumPrompt(style, app.storyDetails),
         useLlm: true,
       })
       const durationMs = Date.now() - startedAt
@@ -306,6 +348,10 @@ export const useAIStore = defineStore('ai', () => {
       const material: ForumMaterial = {
         ...parsed,
         site: parsed.site || app.cfg.forum.defaultSite,
+        // 发帖人昵称/头像走全局默认：模型输出里不带这两个字段，
+        // 这里统一以「设为默认」写入的配置为准，避免模型偶发编一个昵称。
+        author: app.cfg.forum.defaultAuthor ?? '匿名用户',
+        avatarPath: app.cfg.forum.defaultAvatarPath ?? '',
         comments: [],
       }
       app.setForumResult(style, material)
@@ -359,7 +405,7 @@ export const useAIStore = defineStore('ai', () => {
     try {
       const raw = await api.optimizeText(`chat:${style}`, {
         article,
-        prompt: buildChatPrompt(style),
+        prompt: buildChatPrompt(style, app.storyDetails),
         useLlm: true,
       })
       const durationMs = Date.now() - startedAt
@@ -708,6 +754,9 @@ export const useAIStore = defineStore('ai', () => {
     exportConfig,
     importConfig,
     activeGenerating,
+    // 女频细节
+    detailsLoading,
+    extractDetails,
     // 文本素材优化
     optimizeComplete,
     optimizeText,

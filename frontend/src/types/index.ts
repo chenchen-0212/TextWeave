@@ -634,6 +634,10 @@ export interface ForumConfig {
   titleMarginBottom: number
   /** 新建帖子材料的默认页面标签；编辑器里「设为默认」写入，随配置持久化 */
   defaultSite: string
+  /** 新建帖子材料的默认发帖人昵称；空串表示不显示发帖人一行 */
+  defaultAuthor: string
+  /** 新建帖子材料的默认发帖人头像（本机路径）；空串表示用昵称首字 */
+  defaultAvatarPath: string
   /** 页面标签字号（px） */
   siteFontSize: number
   /** 页面标签颜色；空串跟随主题强调色 */
@@ -790,8 +794,10 @@ export interface ChatBlock {
   headHeight: number
   /** 昵称/时间/已读的字号（比气泡小一号） */
   metaSize: number
-  /** 整块占高（含头部与块后留白） */
+  /** 整块占高（含头部与块前/块后留白） */
   height: number
+  /** 块前留白；system 消息用它和上一条人物气泡拉开距离 */
+  gapBefore?: number
   gapAfter: number
   time?: string
   read?: boolean
@@ -1289,6 +1295,8 @@ export function defaultConfig(): StyleConfig {
       titleMarginTop: 0,
       titleMarginBottom: 0.7,
       defaultSite: '小说',
+      defaultAuthor: '匿名用户',
+      defaultAvatarPath: '',
       siteFontSize: 38,
       siteColor: '',
       siteInset: 0.05,

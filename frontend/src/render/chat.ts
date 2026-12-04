@@ -23,6 +23,9 @@ interface ChatPalette {
   selfText: string
   otherBubble: string
   otherText: string
+  /** 系统消息气泡：灰底白字，与人物气泡区分 */
+  systemBubble: string
+  systemText: string
   inputBg: string
   /** 输入框卡片：底色 / 描边 / 聚焦描边 / 占位文字 / 工具图标 / 发送键 */
   inputCard: string
@@ -49,6 +52,8 @@ const LIGHT: ChatPalette = {
   selfText: '#FFFFFF',
   otherBubble: '#E9EDF2',
   otherText: '#121212',
+  systemBubble: '#6B7280',
+  systemText: '#FFFFFF',
   inputBg: '#F2F3F5',
   inputCard: '#FFFFFF',
   inputBorder: 'rgba(18, 18, 18, 0.10)',
@@ -74,6 +79,8 @@ const DARK: ChatPalette = {
   selfText: '#FFFFFF',
   otherBubble: '#2A2D31',
   otherText: '#E8E8E8',
+  systemBubble: '#4B5563',
+  systemText: '#FFFFFF',
   inputBg: '#15171A',
   inputCard: '#1F2226',
   inputBorder: 'rgba(255, 255, 255, 0.10)',
@@ -309,14 +316,190 @@ function drawToolIcon(
 }
 
 /**
- * 底部输入条：QQ 风格的浮动输入框。
+ * 底部输入条：按 `chat.inputStyle` 切换 QQ / 微信两种外观。
  *
- * 结构：白色圆角卡片 → 多行输入区（占位文字 / 聚焦光标）→ 工具行
- * （表情、图片、文件、更多 + 快捷键提示 + 发送按钮）。
  * 导出图是静态的，没有指针，所以只呈现「正在输入 / 空闲 / 不可发送」三种
  * 可见状态；悬停态无从表达，也就不画。
  */
 function drawInputBar(
+  ctx: CanvasRenderingContext2D,
+  cfg: StyleConfig,
+  height: number,
+  top: number,
+  width: number,
+  palette: ChatPalette,
+): void {
+  if (chatCfg(cfg).inputStyle === 'wechat') {
+    drawWeChatInputBar(ctx, cfg, height, top, width, palette)
+    return
+  }
+  drawQQInputBar(ctx, cfg, height, top, width, palette)
+}
+
+/** 微信输入条用的品牌绿，深浅色主题下保持一致 */
+const WECHAT_SEND = '#07C160'
+
+/** 语音键：话筒轮廓，左侧固定一列。 */
+function drawVoiceIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
+): void {
+  const s = size
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = Math.max(1.5, s * 0.09)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.roundRect(cx - s * 0.15, cy - s * 0.46, s * 0.3, s * 0.56, s * 0.15)
+  ctx.stroke()
+  // 拾音弧与底座
+  ctx.beginPath()
+  ctx.arc(cx, cy + s * 0.02, s * 0.36, Math.PI * 0.12, Math.PI * 0.88)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(cx, cy + s * 0.38)
+  ctx.lineTo(cx, cy + s * 0.48)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** 微信右侧的「+」：圆圈加十字。 */
+function drawPlusIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
+): void {
+  const r = size * 0.44
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = Math.max(1.5, size * 0.08)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(cx - r * 0.5, cy)
+  ctx.lineTo(cx + r * 0.5, cy)
+  ctx.moveTo(cx, cy - r * 0.5)
+  ctx.lineTo(cx, cy + r * 0.5)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/**
+ * 微信风格输入条：灰底横条 + 左侧语音键 + 白色输入框。
+ * 空闲时右侧是表情与加号，输入中换成绿色发送键，结构贴近移动端微信。
+ */
+function drawWeChatInputBar(
+  ctx: CanvasRenderingContext2D,
+  cfg: StyleConfig,
+  height: number,
+  top: number,
+  width: number,
+  palette: ChatPalette,
+): void {
+  const c = chatCfg(cfg)
+  const m = chatInputMetrics(cfg, width)
+  const base = Math.max(12, Math.round(c.fontSize))
+  const disabled = c.inputState === 'disabled'
+  const focused = c.inputState === 'focus'
+  const left = Math.max(0, Math.round(c.padding.left))
+  const right = width - Math.max(0, Math.round(c.padding.right))
+
+  ctx.save()
+  ctx.fillStyle = palette.inputBg
+  ctx.fillRect(0, top, width, height)
+  hline(ctx, top, 0, width, palette.divider)
+  ctx.restore()
+
+  const rowH = height - m.outer * 2
+  const cy = top + height / 2
+  const gap = Math.round(base * 0.28)
+  const iconSize = Math.round(rowH * 0.56)
+  const iconColor = disabled ? palette.inputPlaceholder : palette.toolIcon
+
+  drawVoiceIcon(ctx, left + iconSize / 2, cy, iconSize, iconColor)
+
+  // 发送键只在输入中（或不可发送）出现，空闲时退化为表情 + 加号
+  const sendW = Math.round(base * 2.4)
+  const sendH = Math.round(rowH * 0.72)
+  const showSend = focused || disabled
+  const actionsW = showSend ? sendW : iconSize * 2 + gap
+  const fieldX = left + iconSize + gap
+  const fieldH = Math.round(rowH * 0.8)
+  const fieldY = cy - fieldH / 2
+  const fieldW = Math.max(base * 4, right - actionsW - gap * 2 - fieldX)
+  const padX = Math.round(base * 0.5)
+
+  // 输入框：白底小圆角，聚焦时描边
+  ctx.save()
+  ctx.fillStyle = palette.inputCard
+  ctx.beginPath()
+  ctx.roundRect(fieldX, fieldY, fieldW, fieldH, Math.round(base * 0.28))
+  ctx.fill()
+  if (focused && !disabled) {
+    ctx.strokeStyle = palette.inputFocus
+    ctx.lineWidth = Math.max(2, base * 0.04)
+    ctx.stroke()
+  }
+  ctx.restore()
+
+  const placeholder = disabled ? '暂时无法发送消息' : '输入消息'
+  const cursorW = Math.max(2, Math.round(base * 0.05))
+  let textX = fieldX + padX
+  applyFont(ctx, cfg.text.fontFamily, base, 400, palette.inputPlaceholder, cfg.text.letterSpacing)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(fieldX, fieldY, fieldW, fieldH)
+  ctx.clip()
+  if (focused && !disabled) {
+    ctx.fillStyle = palette.inputFocus
+    ctx.fillRect(textX, cy - fieldH * 0.3, cursorW, fieldH * 0.6)
+    ctx.fillStyle = palette.inputPlaceholder
+    textX += cursorW + Math.round(base * 0.14)
+  }
+  ctx.fillText(placeholder, textX, cy)
+  ctx.restore()
+
+  const actionsX = right - actionsW
+  if (showSend) {
+    ctx.save()
+    ctx.fillStyle = disabled ? palette.sendDisabledBg : WECHAT_SEND
+    ctx.beginPath()
+    ctx.roundRect(right - sendW, cy - sendH / 2, sendW, sendH, Math.round(sendH * 0.2))
+    ctx.fill()
+    ctx.restore()
+    applyFont(
+      ctx,
+      cfg.text.fontFamily,
+      Math.round(base * 0.64),
+      600,
+      disabled ? palette.sendDisabledText : '#FFFFFF',
+      0,
+    )
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('发送', right - sendW / 2, cy)
+    ctx.textAlign = 'left'
+    return
+  }
+
+  drawToolIcon(ctx, 'emoji', actionsX, cy - iconSize / 2, iconSize, iconColor)
+  drawPlusIcon(ctx, actionsX + iconSize + gap + iconSize / 2, cy, iconSize, iconColor)
+}
+
+/**
+ * QQ 风格输入条：白色浮动卡片 → 多行输入区（占位文字 / 聚焦光标）→ 工具行
+ * （表情、图片、文件、更多 + 快捷键提示 + 发送按钮）。
+ */
+function drawQQInputBar(
   ctx: CanvasRenderingContext2D,
   cfg: StyleConfig,
   height: number,
@@ -450,10 +633,20 @@ function drawBubble(
   palette: ChatPalette,
 ): void {
   const c = chatCfg(cfg)
-  const radius = Math.min(c.bubbleRadius, Math.min(block.bubbleW, block.bubbleH) / 2)
+  const isSystem = block.side === 'system'
   const isSelf = block.side === 'right'
-  const bg = isSelf ? c.selfBubble || palette.selfBubble : c.otherBubble || palette.otherBubble
-  const fg = isSelf ? c.selfText || palette.selfText : c.otherText || palette.otherText
+  const radiusBase = isSystem ? (c.systemBubbleRadius ?? c.bubbleRadius) : c.bubbleRadius
+  const radius = Math.min(radiusBase, Math.min(block.bubbleW, block.bubbleH) / 2)
+  const bg = isSystem
+    ? c.systemBubble || palette.systemBubble
+    : isSelf
+      ? c.selfBubble || palette.selfBubble
+      : c.otherBubble || palette.otherBubble
+  const fg = isSystem
+    ? c.systemText || palette.systemText
+    : isSelf
+      ? c.selfText || palette.selfText
+      : c.otherText || palette.otherText
 
   ctx.save()
   ctx.fillStyle = bg
@@ -462,12 +655,25 @@ function drawBubble(
   ctx.fill()
   ctx.restore()
 
-  applyFont(ctx, cfg.text.fontFamily, block.fontSize, cfg.text.fontWeight, fg, cfg.text.letterSpacing)
-  let y = top + c.bubblePadY
+  applyFont(
+    ctx,
+    cfg.text.fontFamily,
+    block.fontSize,
+    isSystem ? 400 : cfg.text.fontWeight,
+    fg,
+    cfg.text.letterSpacing,
+  )
+  // 行高比字号多出的留白平分到上下，否则 em 框贴行首会让文字整体偏上
+  ctx.textBaseline = 'middle'
+  // 系统消息是短提示，气泡内文字居中；人物消息保持左对齐
+  ctx.textAlign = isSystem ? 'center' : 'left'
+  const textX = isSystem ? x + block.bubbleW / 2 : x + block.padX
+  let y = top + block.padY + block.lineHeight / 2
   for (const line of block.lines) {
-    if (line.text) ctx.fillText(line.text, x + c.bubblePadX, y)
+    if (line.text) ctx.fillText(line.text, textX, y)
     y += block.lineHeight
   }
+  ctx.textAlign = 'left'
 }
 
 /** 绘制一页对话，返回内容结束的 y。 */
@@ -519,24 +725,13 @@ export function drawChatPage(
     // system 自带块前留白，和上一条人物气泡分开，避免视觉上叠在一起
     const top = y + (block.gapBefore ?? 0)
     if (block.side === 'system') {
-      // 时间/场景提示：居中、灰色、无气泡背景，类似微信/QQ 的时间戳
-      applyFont(
-        ctx,
-        cfg.text.fontFamily,
-        block.fontSize,
-        400,
-        palette.hint,
-        cfg.text.letterSpacing,
+      // 系统提示：灰色气泡、白字，默认在预览区水平居中，位置可整体左右偏移
+      const centerX = width / 2 + (c.systemOffsetX ?? 0)
+      const bubbleX = Math.max(
+        left,
+        Math.min(right - block.bubbleW, centerX - block.bubbleW / 2),
       )
-      let ty = top
-      for (const line of block.lines) {
-        if (line.text) {
-          ctx.textAlign = 'center'
-          ctx.fillText(line.text, width / 2, ty)
-        }
-        ty += block.lineHeight
-      }
-      ctx.textAlign = 'left'
+      drawBubble(ctx, block, bubbleX, top, cfg, palette)
       y += block.height
       continue
     }

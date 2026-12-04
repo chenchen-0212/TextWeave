@@ -2,7 +2,7 @@
 /** 对话版式参数：气泡几何、配色、元信息显隐与页面框架开关。 */
 
 import { useAppStore } from '../../stores/config'
-import { CHAT_INPUT_STATES, type ChatInputState } from '../../types'
+import { CHAT_INPUT_STATES, CHAT_INPUT_STYLES, type ChatInputState, type ChatInputStyle } from '../../types'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
 
@@ -21,6 +21,7 @@ type ToggleKey =
 
 /** ParamField 的 options 需要可变数组，这里拷一份而不是直接传只读常量 */
 const INPUT_STATES = CHAT_INPUT_STATES.map((s) => ({ value: s.value, label: s.label }))
+const INPUT_STYLES = CHAT_INPUT_STYLES.map((s) => ({ value: s.value, label: s.label }))
 
 const TOGGLES: ReadonlyArray<{ key: ToggleKey; label: string; hint: string }> = [
   { key: 'showAvatar', label: '头像', hint: '关闭后气泡占满整行宽度' },
@@ -32,7 +33,17 @@ const TOGGLES: ReadonlyArray<{ key: ToggleKey; label: string; hint: string }> = 
   { key: 'showInputBar', label: '输入条', hint: '底部装饰性输入框' },
 ]
 
-function setColor(key: 'selfBubble' | 'selfText' | 'otherBubble' | 'otherText' | 'titleColor', v: string): void {
+function setColor(
+  key:
+    | 'selfBubble'
+    | 'selfText'
+    | 'otherBubble'
+    | 'otherText'
+    | 'systemBubble'
+    | 'systemText'
+    | 'titleColor',
+  v: string,
+): void {
   cfg.chat[key] = v
 }
 
@@ -175,9 +186,69 @@ function setToggle(key: ToggleKey, on: boolean): void {
         </button>
       </div>
     </div>
+    <div class="field">
+      <div class="field-label">系统气泡</div>
+      <div class="field-control color-row">
+        <input
+          type="color"
+          :value="cfg.chat.systemBubble || '#6B7280'"
+          @input="setColor('systemBubble', ($event.target as HTMLInputElement).value)"
+        />
+        <button
+          v-if="cfg.chat.systemBubble"
+          class="btn sm ghost"
+          type="button"
+          @click="cfg.chat.systemBubble = ''"
+        >
+          跟随主题
+        </button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="field-label">系统文字</div>
+      <div class="field-control color-row">
+        <input
+          type="color"
+          :value="cfg.chat.systemText || '#FFFFFF'"
+          @input="setColor('systemText', ($event.target as HTMLInputElement).value)"
+        />
+        <button
+          v-if="cfg.chat.systemText"
+          class="btn sm ghost"
+          type="button"
+          @click="cfg.chat.systemText = ''"
+        >
+          跟随主题
+        </button>
+      </div>
+    </div>
+    <ParamField
+      label="系统气泡圆角"
+      :modelValue="cfg.chat.systemBubbleRadius"
+      :min="0"
+      :max="200"
+      unit="px"
+      @update:modelValue="(v) => (cfg.chat.systemBubbleRadius = Number(v))"
+    />
+    <ParamField
+      label="系统气泡水平位置"
+      :modelValue="cfg.chat.systemOffsetX"
+      :min="-400"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.chat.systemOffsetX = Number(v))"
+    />
 
     <template v-if="cfg.chat.showInputBar">
       <ParamField
+        label="输入框样式"
+        type="select"
+        :modelValue="cfg.chat.inputStyle"
+        :options="INPUT_STYLES"
+        @update:modelValue="(v) => (cfg.chat.inputStyle = v as ChatInputStyle)"
+      />
+      <ParamField
+        v-if="cfg.chat.inputStyle === 'qq'"
         label="输入框行数"
         :modelValue="cfg.chat.inputLines"
         :min="1"

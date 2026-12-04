@@ -790,6 +790,9 @@ export interface ChatBlock {
   /** 气泡宽高（含内边距） */
   bubbleW: number
   bubbleH: number
+  /** 气泡内边距：系统消息字号更小，按比例缩放后写死供渲染层使用 */
+  padX: number
+  padY: number
   /** 昵称/时间行高度，0 表示不画 */
   headHeight: number
   /** 昵称/时间/已读的字号（比气泡小一号） */
@@ -811,6 +814,14 @@ export interface ChatBlock {
  * focus = 正在输入（描边高亮 + 光标），normal = 空闲，disabled = 不可发送。
  */
 export type ChatInputState = 'focus' | 'normal' | 'disabled'
+
+/** 输入条外观：QQ 的浮动卡片 / 微信的单行横条 */
+export type ChatInputStyle = 'qq' | 'wechat'
+
+export const CHAT_INPUT_STYLES: ReadonlyArray<{ value: ChatInputStyle; label: string }> = [
+  { value: 'qq', label: 'QQ 模式' },
+  { value: 'wechat', label: '微信模式' },
+]
 
 export const CHAT_INPUT_STATES: ReadonlyArray<{ value: ChatInputState; label: string }> = [
   { value: 'focus', label: '正在输入' },
@@ -834,6 +845,12 @@ export interface ChatConfig {
   selfText: string
   otherBubble: string
   otherText: string
+  /** 系统消息气泡：底色 / 文字色，空串跟随主题 */
+  systemBubble: string
+  systemText: string
+  systemBubbleRadius: number
+  /** 系统气泡相对消息区中线的水平偏移（px），0 = 居中 */
+  systemOffsetX: number
   showAvatar: boolean
   avatarSize: number
   showName: boolean
@@ -845,6 +862,7 @@ export interface ChatConfig {
   /** 输入区行数（1~4）：高度随之变化，并参与可用高度计算 */
   inputLines: number
   inputState: ChatInputState
+  inputStyle: ChatInputStyle
   titleFontSize: number
   titleColor: string
 }
@@ -863,6 +881,10 @@ export function defaultChatConfig(): ChatConfig {
     selfText: '',
     otherBubble: '',
     otherText: '',
+    systemBubble: '',
+    systemText: '',
+    systemBubbleRadius: 12,
+    systemOffsetX: 0,
     showAvatar: true,
     avatarSize: 84,
     showName: true,
@@ -873,6 +895,7 @@ export function defaultChatConfig(): ChatConfig {
     showInputBar: true,
     inputLines: 2,
     inputState: 'focus',
+    inputStyle: 'qq',
     titleFontSize: 38,
     titleColor: '',
   }

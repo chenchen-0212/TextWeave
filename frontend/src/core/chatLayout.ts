@@ -72,11 +72,28 @@ export function chatInputMetrics(cfg: StyleConfig, width: number): ChatInputMetr
   const outer = Math.round(base * 0.35)
   const padIn = Math.round(base * 0.42)
   const lineHeight = Math.round(base * 1.35)
+  const left = Math.max(0, Math.round(c.padding.left))
+  const right = Math.max(0, Math.round(c.padding.right))
+
+  // 微信是单行横条，高度不跟随输入行数，取整条内一行文字的高度
+  if (c.inputStyle === 'wechat') {
+    const rowH = Math.round(base * 1.9)
+    return {
+      barH: outer * 2 + rowH,
+      cardX: left,
+      cardW: Math.max(base * 4, width - left - right),
+      outer,
+      padIn,
+      inputH: rowH,
+      lineHeight,
+      toolH: rowH,
+      gap: 0,
+    }
+  }
+
   const inputH = Math.max(1, Math.round(c.inputLines)) * lineHeight
   const toolH = Math.round(base)
   const gap = Math.round(base * 0.22)
-  const left = Math.max(0, Math.round(c.padding.left))
-  const right = Math.max(0, Math.round(c.padding.right))
   return {
     barH: outer * 2 + padIn * 2 + inputH + gap + toolH,
     cardX: left,
@@ -174,8 +191,9 @@ export function buildChatBlocks(
     // system 是时间/场景提示：比人物气泡小、居中、无气泡背景，类似微信时间戳
     const msgSize = isSystem ? Math.max(16, Math.round(base * 0.68)) : base
     const msgLineHeight = isSystem ? Math.round(msgSize * 1.4) : lineHeight
-    const msgPadX = isSystem ? 0 : c.bubblePadX
-    const msgPadY = isSystem ? 0 : c.bubblePadY
+    // 系统消息没有头像、字号更小，内边距按字号比例缩放，小气泡才不会上下空一截
+    const msgPadX = Math.round(c.bubblePadX * (msgSize / base))
+    const msgPadY = Math.round(c.bubblePadY * (msgSize / base))
     const maxBubbleW = isSystem ? Math.max(base * 4, Math.round(availW * 0.9)) : bubbleMaxW
     const maxTextW = Math.max(base * 2, maxBubbleW - msgPadX * 2)
     const lines = measure(
@@ -213,6 +231,8 @@ export function buildChatBlocks(
       lineHeight: msgLineHeight,
       bubbleW,
       bubbleH,
+      padX: msgPadX,
+      padY: msgPadY,
       headHeight,
       metaSize,
       gapBefore,

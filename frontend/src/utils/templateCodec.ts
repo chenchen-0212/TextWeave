@@ -255,6 +255,10 @@ export function sanitizeConfig(
     selfText: color(ch.selfText, ''),
     otherBubble: color(ch.otherBubble, ''),
     otherText: color(ch.otherText, ''),
+    systemBubble: color(ch.systemBubble, ''),
+    systemText: color(ch.systemText, ''),
+    systemBubbleRadius: int(ch.systemBubbleRadius, d.chat.systemBubbleRadius, 0, 200),
+    systemOffsetX: int(ch.systemOffsetX, d.chat.systemOffsetX, -400, 400),
     showAvatar: bool(ch.showAvatar, d.chat.showAvatar),
     avatarSize: int(ch.avatarSize, d.chat.avatarSize, 24, 200),
     showName: bool(ch.showName, d.chat.showName),
@@ -264,6 +268,7 @@ export function sanitizeConfig(
     showStatusBar: bool(ch.showStatusBar, d.chat.showStatusBar),
     showInputBar: bool(ch.showInputBar, d.chat.showInputBar),
     inputLines: int(ch.inputLines, d.chat.inputLines, 1, 4),
+    inputStyle: pick(ch.inputStyle, ['qq', 'wechat'], d.chat.inputStyle),
     inputState: pick(
       ch.inputState,
       ['focus', 'normal', 'disabled'],

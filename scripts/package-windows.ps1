@@ -12,7 +12,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-$Version = '0.8.1'
+$Version = '0.8.2'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 

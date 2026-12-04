@@ -25,7 +25,7 @@ import (
 )
 
 // Version 应用版本号，随构建可注入。
-var Version = "0.8.1"
+var Version = "0.8.2"
 
 // App 是暴露给前端的绑定对象。
 //

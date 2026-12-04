@@ -4,6 +4,7 @@
 import { useAppStore } from '../../stores/config'
 import { CHAT_INPUT_STATES, CHAT_INPUT_STYLES, type ChatInputState, type ChatInputStyle } from '../../types'
 import ParamField from '../ui/ParamField.vue'
+import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
 
 const store = useAppStore()
@@ -122,6 +123,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.selfBubble || '#0B84FF'"
           @input="setColor('selfBubble', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.selfBubble = hex)" />
         <button
           v-if="cfg.chat.selfBubble"
           class="btn sm ghost"
@@ -140,6 +142,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.selfText || '#FFFFFF'"
           @input="setColor('selfText', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.selfText = hex)" />
         <button
           v-if="cfg.chat.selfText"
           class="btn sm ghost"
@@ -158,6 +161,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.otherBubble || '#E9EDF2'"
           @input="setColor('otherBubble', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.otherBubble = hex)" />
         <button
           v-if="cfg.chat.otherBubble"
           class="btn sm ghost"
@@ -176,6 +180,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.otherText || '#121212'"
           @input="setColor('otherText', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.otherText = hex)" />
         <button
           v-if="cfg.chat.otherText"
           class="btn sm ghost"
@@ -194,6 +199,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.systemBubble || '#6B7280'"
           @input="setColor('systemBubble', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.systemBubble = hex)" />
         <button
           v-if="cfg.chat.systemBubble"
           class="btn sm ghost"
@@ -212,6 +218,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.systemText || '#FFFFFF'"
           @input="setColor('systemText', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.systemText = hex)" />
         <button
           v-if="cfg.chat.systemText"
           class="btn sm ghost"
@@ -289,6 +296,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
           :value="cfg.chat.titleColor || '#121212'"
           @input="setColor('titleColor', ($event.target as HTMLInputElement).value)"
         />
+        <EyedropperButton @pick="(hex) => (cfg.chat.titleColor = hex)" />
         <button
           v-if="cfg.chat.titleColor"
           class="btn sm ghost"

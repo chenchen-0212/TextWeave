@@ -7,6 +7,7 @@
  */
 
 import { computed } from 'vue'
+import EyedropperButton from './EyedropperButton.vue'
 
 type FieldType = 'slider' | 'number' | 'color' | 'select' | 'text' | 'check'
 
@@ -158,6 +159,7 @@ function onCheck(e: Event): void {
           :disabled="disabled"
           @change="onText"
         />
+        <EyedropperButton @pick="(hex) => emit('update:modelValue', hex)" />
       </template>
 
       <template v-else-if="type === 'select'">

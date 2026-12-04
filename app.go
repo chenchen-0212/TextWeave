@@ -20,6 +20,7 @@ import (
 	"textweave/internal/imageinfo"
 	"textweave/internal/picker"
 	"textweave/internal/pyexec"
+	"textweave/internal/screenpick"
 	"textweave/internal/uitheme"
 )
 
@@ -102,6 +103,9 @@ func (a *App) PickFontFile() (string, error) { return picker.FontFile(a.ctx) }
 
 // PickOutputDir 选择输出目录。
 func (a *App) PickOutputDir() (string, error) { return picker.OutputDir(a.ctx) }
+
+// PickScreenColor 屏幕取色：左键确认、右键或 Esc 取消；取消返回空串。
+func (a *App) PickScreenColor() (string, error) { return screenpick.Pick() }
 
 // ---------------------------------------------------------------- 读取
 

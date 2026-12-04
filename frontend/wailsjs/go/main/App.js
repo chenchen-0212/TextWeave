@@ -66,6 +66,10 @@ export function PickOutputDir() {
   return window['go']['main']['App']['PickOutputDir']();
 }
 
+export function PickScreenColor() {
+  return window['go']['main']['App']['PickScreenColor']();
+}
+
 export function PickTextFile() {
   return window['go']['main']['App']['PickTextFile']();
 }

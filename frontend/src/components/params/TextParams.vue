@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useAppStore } from '../../stores/config'
 import FontPicker from '../FontPicker.vue'
 import ParamField from '../ui/ParamField.vue'
+import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
 
 const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' | 'chat' }>(), { mode: 'text' })
@@ -88,6 +89,7 @@ const appliedHint = computed(() => {
           :value="cfg.forum.textColor || '#121212'"
           @input="cfg.forum.textColor = ($event.target as HTMLInputElement).value"
         />
+        <EyedropperButton @pick="(hex) => (cfg.forum.textColor = hex)" />
         <button
           v-if="cfg.forum.textColor"
           class="btn sm ghost"
@@ -212,6 +214,7 @@ const appliedHint = computed(() => {
               :value="cfg.forum.titleColor || '#121212'"
               @input="cfg.forum.titleColor = ($event.target as HTMLInputElement).value"
             />
+            <EyedropperButton @pick="(hex) => (cfg.forum.titleColor = hex)" />
             <button
               v-if="cfg.forum.titleColor"
               class="btn sm ghost"
@@ -259,6 +262,7 @@ const appliedHint = computed(() => {
             :value="cfg.forum.siteColor || '#0066FF'"
             @input="cfg.forum.siteColor = ($event.target as HTMLInputElement).value"
           />
+          <EyedropperButton @pick="(hex) => (cfg.forum.siteColor = hex)" />
           <button
             v-if="cfg.forum.siteColor"
             class="btn sm ghost"

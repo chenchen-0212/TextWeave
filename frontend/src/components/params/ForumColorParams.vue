@@ -10,6 +10,7 @@ import {
   forumPageBg,
 } from '../../types'
 import ParamField from '../ui/ParamField.vue'
+import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
 
 const store = useAppStore()
@@ -89,6 +90,7 @@ function previewOf(t: { id: string; light: string; dark: string }): string {
         title="拖动取色器，帖子背景即时更新"
         @input="applyCustom"
       />
+      <EyedropperButton @pick="(hex) => (cfg.forum.customBg = hex)" />
       <span class="custom-value">{{ custom ? custom.toUpperCase() : '未启用' }}</span>
       <button v-if="custom" class="btn sm ghost" type="button" @click="clearCustom">
         清除

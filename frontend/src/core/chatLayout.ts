@@ -205,7 +205,8 @@ export function buildChatBlocks(
     const msgLineHeight = isSystem ? Math.round(msgSize * 1.4) : lineHeight
     // 系统消息没有头像、字号更小，内边距按字号比例缩放，小气泡才不会上下空一截
     const msgPadX = Math.round(c.bubblePadX * (msgSize / base))
-    const msgPadY = Math.round(c.bubblePadY * (msgSize / base))
+    // 系统提示没有气泡底，上下留白交给块前/块后间距，自身不再加内边距
+    const msgPadY = isSystem ? 0 : Math.round(c.bubblePadY * (msgSize / base))
     const maxBubbleW = isSystem ? Math.max(base * 4, Math.round(availW * 0.9)) : bubbleMaxW
     const maxTextW = Math.max(base * 2, maxBubbleW - msgPadX * 2)
     const lines = measure(text, msgSize, isSystem ? 400 : cfg.text.fontWeight, maxTextW, cfg, metrics)

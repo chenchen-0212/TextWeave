@@ -7,6 +7,7 @@ import FontPicker from '../FontPicker.vue'
 import ParamField from '../ui/ParamField.vue'
 import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
+import TextStyleDialog from '../TextStyleDialog.vue'
 
 const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' | 'chat' }>(), { mode: 'text' })
 
@@ -16,6 +17,13 @@ const store = useAppStore()
 const cfg = store.cfg
 
 const showFonts = ref(false)
+const showStyleDialog = ref(false)
+
+const TEXT_ALIGNS = [
+  { value: 'left', label: '左对齐' },
+  { value: 'justify', label: '两端对齐' },
+  { value: 'center', label: '居中' },
+]
 
 const WEIGHTS = [
   { value: 300, label: '细体 300' },
@@ -43,6 +51,14 @@ const appliedHint = computed(() => {
 
 <template>
   <ParamSection title="文字" :badge="`${cfg.text.fontSize}px`">
+    <button
+      v-if="props.mode === 'text'"
+      class="btn sm mb8"
+      type="button"
+      @click="showStyleDialog = true"
+    >
+      文字样式…
+    </button>
     <div class="field">
       <div class="field-label">字体</div>
       <div class="field-control">
@@ -306,6 +322,14 @@ const appliedHint = computed(() => {
     <div v-else class="field-hint">
       「区边距」是文字区到画布边缘的距离；使用圆角卡片蒙版时，背景图会在该边距之外露出。
     </div>
+
+    <TextStyleDialog
+      v-if="showStyleDialog"
+      :model="cfg.text"
+      title="正文文字样式"
+      :aligns="TEXT_ALIGNS"
+      @close="showStyleDialog = false"
+    />
   </ParamSection>
 </template>
 

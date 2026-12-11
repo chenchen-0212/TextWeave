@@ -228,6 +228,32 @@ export interface CoverBackground {
 /** 封面文本的水平对齐方式，同时决定锚点语义 */
 export type CoverTextAlign = 'left' | 'center' | 'right'
 
+/** 封面文本的行内对齐（与锚点 align 分离） */
+export type CoverTextInlineAlign = 'left' | 'center' | 'right' | 'justify'
+
+/**
+ * 封面文本的排列方向：
+ *  - horizontal         横向：从左到右，行从上到下
+ *  - horizontal-reverse 反转横向：每行文字从右到左
+ *  - vertical           纵向：逐字从上到下，列从右到左
+ *  - vertical-reverse   反转纵向：逐字从下到上，列从右到左
+ */
+export type CoverTextOrientation =
+  | 'horizontal'
+  | 'horizontal-reverse'
+  | 'vertical'
+  | 'vertical-reverse'
+
+export const COVER_TEXT_ORIENTATIONS: ReadonlyArray<{
+  value: CoverTextOrientation
+  label: string
+}> = [
+  { value: 'horizontal', label: '横向' },
+  { value: 'horizontal-reverse', label: '反转横向' },
+  { value: 'vertical', label: '纵向' },
+  { value: 'vertical-reverse', label: '反转纵向' },
+]
+
 /**
  * 文本级蒙版（挂在封面文本图层上）。
  *
@@ -313,12 +339,24 @@ export interface CoverTextElement {
   /** 空串表示沿用正文文字颜色 */
   color: string
   align: CoverTextAlign
+  /** 文字排列方向：横排 / 反转横排 / 竖排 / 反转竖排 */
+  orientation: CoverTextOrientation
   /** 归一化锚点横坐标：left=左缘 / center=中线 / right=右缘 */
   x: number
   /** 归一化锚点纵坐标，语义为「文本块垂直中心」 */
   y: number
   /** 自动换行的最大宽度占画布宽的比例 */
   widthRatio: number
+  /** 行高倍数 */
+  lineHeightRatio: number
+  /** 字间距（px） */
+  letterSpacing: number
+  /** 段间距（字号倍数，换行分段） */
+  paragraphSpacingRatio: number
+  /** 首行缩进（字） */
+  textIndent: number
+  /** 行内对齐（与锚点 align 分离） */
+  textAlign: CoverTextInlineAlign
   /** 是否已被用户拖拽定位 */
   placed: boolean
   /** 该文本自己的蒙版（文本图层上，不使用封面公共蒙版） */
@@ -329,6 +367,41 @@ export interface CoverTextElement {
   z: number
 }
 
+/** 封面图片元素：可自由摆放的图片（本机路径，不参与分享码） */
+export interface CoverImageElement {
+  id: string
+  enabled: boolean
+  path: string
+  name: string
+  /** 归一化中心坐标（0~1） */
+  x: number
+  y: number
+  /** 宽占封面宽的比例 */
+  widthRatio: number
+  /** 原图宽高比 w/h，用于按比例算高度 */
+  aspect: number
+  opacity: number
+  placed: boolean
+  z: number
+}
+
+/** 正文侵入封面：把正文开头的若干行叠在封面页底部 */
+export interface CoverIntrusion {
+  enable: boolean
+  /** 取正文开头的行数 */
+  lines: number
+  /** 侵入部分的透明度 0~1 */
+  opacity: number
+  /** 距封面底部的距离（px） */
+  offsetY: number
+  /** 侵入的行是否仍保留在正文中（false = 正文从这 N 行之后开始） */
+  keepInBody: boolean
+}
+
+export function defaultCoverIntrusion(): CoverIntrusion {
+  return { enable: false, lines: 3, opacity: 1, offsetY: 96, keepInBody: true }
+}
+
 /** 一张封面 */
 export interface CoverItem {
   id: string
@@ -336,12 +409,16 @@ export interface CoverItem {
   enabled: boolean
   /** 文本元素（副标题能力已于 v0.4.0 下线） */
   texts: CoverTextElement[]
+  /** 图片元素（自由摆放，路径仅本机） */
+  images: CoverImageElement[]
   /** 未拖拽元素（placed=false）的自动版式 */
   layout: CoverLayout
   /** 是否使用独立蒙版；false 时沿用正文蒙版 */
   useOwnMask: boolean
   mask: MaskConfig
   background: CoverBackground
+  /** 正文侵入封面设置（仅图文模式使用） */
+  intrusion: CoverIntrusion
 }
 
 /** 封面集合 */
@@ -434,6 +511,8 @@ interface OverlayItemBase {
 export interface OverlayTextItem extends OverlayItemBase {
   kind: 'text'
   text: string
+  /** 文字排列方向：横排 / 反转横排 / 竖排 / 反转竖排 */
+  orientation: CoverTextOrientation
   fontSize: number
   fontWeight: number
   color: string
@@ -471,6 +550,7 @@ export function defaultOverlayTextItem(): OverlayTextItem {
     enabled: true,
     kind: 'text',
     text: '点击下方链接看后续',
+    orientation: 'horizontal',
     fontSize: 34,
     fontWeight: 500,
     color: '#FFFFFF',
@@ -983,6 +1063,10 @@ export interface Page {
    * 渲染、拖拽命中框、吸附参考线三处共用这一份数据 —— 绝不在 UI 侧另算一套。
    */
   coverTextBoxes?: CoverTextBox[]
+  /** 仅封面页：图片元素的包围盒 */
+  coverImageBoxes?: CoverImageBox[]
+  /** 仅封面页：正文侵入时叠加的正文块（保留段落信息，按正文样式绘制） */
+  intrusionBlocks?: Block[]
   /** 内容高度（不含末尾段间距） */
   usedHeight: number
 }
@@ -1002,6 +1086,15 @@ export interface CoverTextBox {
   fontWeight: number
   color: string
   align: CoverTextAlign
+  /** 排列方向（渲染与命中框共用） */
+  orientation: CoverTextOrientation
+  /** 行高 / 字间距 / 行内对齐 */
+  lineHeight: number
+  letterSpacing: number
+  textAlign: CoverTextInlineAlign
+  /** 每行的首行缩进与段前间距（与 lines 一一对应） */
+  lineIndents?: number[]
+  lineGaps?: number[]
   /** 该文本自己的蒙版（用于渲染局部面板） */
   mask: CoverTextMask
   /** 该文本蒙版是否启用 */
@@ -1020,6 +1113,18 @@ export interface CoverTextBox {
   padYUsed: number
   /** 是否与其他文本元素重叠（诊断提示用，不阻断渲染） */
   overlapped: boolean
+}
+
+/** 封面图片元素的排版结果（逻辑坐标） */
+export interface CoverImageBox {
+  elementId: string
+  x: number
+  y: number
+  w: number
+  h: number
+  path: string
+  opacity: number
+  z: number
 }
 
 // ------------------------------------------------------------------ 诊断
@@ -1243,9 +1348,15 @@ export function defaultCoverText(overrides: Partial<CoverTextElement> = {}): Cov
     fontWeight: 700,
     color: '',
     align: 'center',
+    orientation: 'horizontal',
     x: 0.5,
     y: 0.5,
     widthRatio: 0.86,
+    lineHeightRatio: 1.25,
+    letterSpacing: 0,
+    paragraphSpacingRatio: 0,
+    textIndent: 0,
+    textAlign: 'center',
     placed: false,
     // 文本自带蒙版：默认关闭 + 独立卡片参数，开关打开即生效
     mask: defaultCoverTextMask(),
@@ -1294,16 +1405,37 @@ export function defaultCoverTextMaskOfType(type: CoverTextMask['type']): CoverTe
   }
 }
 
+export const MAX_COVER_IMAGES = 6
+
+export function defaultCoverImage(overrides: Partial<CoverImageElement> = {}): CoverImageElement {
+  return {
+    id: `cimg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    enabled: true,
+    path: '',
+    name: '',
+    x: 0.5,
+    y: 0.5,
+    widthRatio: 0.4,
+    aspect: 1,
+    opacity: 1,
+    placed: false,
+    z: 0,
+    ...overrides,
+  }
+}
+
 export function defaultCoverItem(index = 1): CoverItem {
   const first = defaultCoverText({ text: index === 1 ? '' : `封面 ${index}` })
   return {
     id: `cover-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     enabled: true,
     texts: [first],
+    images: [],
     layout: 'center',
     useOwnMask: false,
     mask: defaultCoverMask(),
     background: defaultCoverBackground(),
+    intrusion: defaultCoverIntrusion(),
   }
 }
 

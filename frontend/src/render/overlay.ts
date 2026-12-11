@@ -1,5 +1,6 @@
 import type { OverlayItem, Page, StyleConfig } from '../types'
 import type { BackgroundSource } from './CanvasRenderer'
+import { toGraphemes } from '../core/graphemes'
 
 /**
  * 引导元素图层绘制（建议项 N-03）。
@@ -74,15 +75,32 @@ function drawTextItem(
   const text = item.text.trim()
   if (!text) return
 
+  const orientation = item.orientation ?? 'horizontal'
+  const vertical = orientation === 'vertical' || orientation === 'vertical-reverse'
+
   ctx.save()
   ctx.font = `${item.fontWeight} ${item.fontSize}px ${cfg.text.fontFamily || 'sans-serif'}`
   ctx.textBaseline = 'middle'
-  ctx.textAlign = 'left'
 
-  const textW = measure(text)
   const lineH = item.fontSize * 1.3
+  let drawText = text
+  let textW: number
+  let textH: number
+
+  if (vertical) {
+    const chars = toGraphemes(text)
+    const seq = orientation === 'vertical-reverse' ? [...chars].reverse() : chars
+    drawText = seq.join('')
+    textW = item.fontSize
+    textH = chars.length * lineH
+  } else {
+    if (orientation === 'horizontal-reverse') drawText = toGraphemes(text).reverse().join('')
+    textW = measure(drawText)
+    textH = lineH
+  }
+
   const barW = textW + item.fontSize * BAR_PAD_X * 2
-  const barH = lineH + item.fontSize * BAR_PAD_Y * 2
+  const barH = textH + item.fontSize * BAR_PAD_Y * 2
   const { x, y } = resolvePosition(item.anchor, item.marginX, item.marginY, barW, barH, W, H)
 
   if (item.barColor) {
@@ -94,7 +112,18 @@ function drawTextItem(
   }
 
   ctx.fillStyle = item.color
-  ctx.fillText(text, x + item.fontSize * BAR_PAD_X, y + barH / 2)
+  if (vertical) {
+    ctx.textAlign = 'center'
+    const cx = x + barW / 2
+    const padTop = (barH - textH) / 2
+    const chars = toGraphemes(drawText)
+    chars.forEach((ch, j) => {
+      ctx.fillText(ch, cx, y + padTop + (j + 0.5) * lineH)
+    })
+  } else {
+    ctx.textAlign = 'left'
+    ctx.fillText(drawText, x + item.fontSize * BAR_PAD_X, y + barH / 2)
+  }
   ctx.restore()
 }
 

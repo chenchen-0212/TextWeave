@@ -8,7 +8,7 @@ import {
   type Rect,
 } from './background'
 import { drawMask } from './masks'
-import { drawContentText, drawCoverText } from './textPainter'
+import { drawContentText, drawCoverText, drawCoverIntrusion } from './textPainter'
 import { drawForumPage } from './forum'
 import { drawChatPage } from './chat'
 import { drawOverlays } from './overlay'
@@ -227,7 +227,20 @@ export class CanvasRenderer {
 
     // 4) 文字（论坛页已在上方提前返回）
     if (cover) {
+      // 封面图片元素：画在文字之下，按 z 升序
+      const imgBoxes = (page.coverImageBoxes ?? []).slice().sort((a, b) => a.z - b.z)
+      for (const b of imgBoxes) {
+        const src = rc.coverImages?.get(b.path)
+        if (!src) continue
+        ctx.save()
+        ctx.globalAlpha = b.opacity
+        ctx.drawImage(src.image, b.x, b.y, b.w, b.h)
+        ctx.restore()
+      }
       drawCoverText(ctx, page, pageCfg, cover)
+      if (cover.intrusion?.enable && page.intrusionBlocks?.length) {
+        drawCoverIntrusion(ctx, page.intrusionBlocks, pageCfg, geo, cover.intrusion, logicalH)
+      }
     } else {
       drawContentText(ctx, page, cfg, geo)
     }

@@ -287,9 +287,15 @@ function textEl(text, over = {}) {
     fontWeight: 700,
     color: '',
     align: 'center',
+    orientation: 'horizontal',
     x: 0.5,
     y: 0.5,
     widthRatio: 0.86,
+    lineHeightRatio: 1.25,
+    letterSpacing: 0,
+    paragraphSpacingRatio: 0,
+    textIndent: 0,
+    textAlign: 'center',
     placed: false,
     mask: { type: 'card', color: '#000000', alpha: 0.45, radius: 18, padX: 28, padY: 28 },
     maskEnabled: false,
@@ -320,6 +326,8 @@ function makeCover(overrides) {
         placed: false,
       },
     ],
+    images: [],
+    intrusion: { enable: false, lines: 3, opacity: 1, offsetY: 96, keepInBody: true },
     layout: 'center',
     useOwnMask: false,
     mask: {
@@ -957,7 +965,7 @@ function testLength() {
 
   for (const [name, cfg] of samples) {
     const len = encodeShareCode(cfg, '模板名').length
-    check(`${name}：${len} 字符（阈值 900）`, len < 900, String(len))
+    check(`${name}：${len} 字符（阈值 1000）`, len < 1000, String(len))
   }
 }
 

@@ -1,6 +1,16 @@
-import type { CoverItem, CoverTextBox, Geometry, Line, MaskConfig, Page, StyleConfig } from '../types'
-import { setLetterSpacing } from '../core/FontMetrics'
+import type {
+  Block,
+  CoverIntrusion,
+  CoverItem,
+  CoverTextBox,
+  Geometry,
+  Line,
+  MaskConfig,
+  Page,
+  StyleConfig,
+} from '../types'
 import { toGraphemes } from '../core/graphemes'
+import { setLetterSpacing } from '../core/FontMetrics'
 import { getTextOrigin } from './masks'
 import { withAlpha } from '../utils/color'
 
@@ -147,29 +157,120 @@ export function drawCoverText(
       drawTextLayerMask(ctx, box, cfg)
     }
 
-    const lineHeight = box.fontSize * 1.25
+    const lineHeight = box.lineHeight > 0 ? box.lineHeight : box.fontSize * 1.25
     applyFont(
       ctx,
       box.fontFamily || t.fontFamily,
       box.fontSize,
       box.fontWeight,
       box.color || fallbackColor,
-      t.letterSpacing,
+      box.letterSpacing ?? t.letterSpacing,
     )
 
-    // 盒内水平对齐：left/right 用实际行宽，center 用盒宽中线
-    ctx.textAlign = box.align === 'left' ? 'left' : box.align === 'right' ? 'right' : 'center'
-    const anchorX =
-      box.align === 'left' ? box.x : box.align === 'right' ? box.x + box.w : box.x + box.w / 2
+    // 竖排：按列从右到左排列，列内逐字画；反转纵向在 layout 时已把列内文字反序
+    if (box.orientation === 'vertical' || box.orientation === 'vertical-reverse') {
+      const colCount = box.lines.length
+      const colW = colCount > 0 ? box.w / colCount : box.fontSize
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      box.lines.forEach((col, ci) => {
+        const cx = box.x + box.w - (ci + 0.5) * colW
+        const chars = toGraphemes(col.text)
+        chars.forEach((ch, j) => {
+          ctx.fillText(ch, cx, box.y + (j + 0.5) * lineHeight)
+        })
+      })
+      continue
+    }
+
+    // 行内对齐用 box.textAlign（与锚点 align 分离）
+    const align = box.textAlign ?? box.align ?? 'center'
+    ctx.textBaseline = 'middle'
 
     let y = box.y
-    for (const line of box.lines) {
-      // 基线对齐：让视觉中心落在行盒中心
-      const lineY = y + (lineHeight - box.fontSize) / 2
-      ctx.fillText(line.text, anchorX, lineY)
+    box.lines.forEach((line, i) => {
+      y += box.lineGaps?.[i] ?? 0
+      const extraIndent = box.lineIndents?.[i] ?? 0
+      // 行首空白（含全角空格）当作缩进，避免被对齐算进宽度而抵消
+      const lead = /^[ \t\u3000]+/.exec(line.text)?.[0] ?? ''
+      const visible = lead ? line.text.slice(lead.length) : line.text
+      const leadW = lead ? ctx.measureText(lead).width : 0
+      const indent = extraIndent + leadW
+      const lineY = y + lineHeight / 2
+
+      if (align === 'justify' && visible) {
+        const boxW = Math.max(1, box.w - indent)
+        const stretch = i < box.lines.length - 1
+        paintLine(
+          ctx,
+          { text: visible, width: Math.max(0, line.width - leadW) },
+          box.x + indent,
+          lineY,
+          boxW,
+          box.fontSize,
+          'justify',
+          box.letterSpacing ?? t.letterSpacing,
+          stretch,
+        )
+      } else if (visible) {
+        ctx.textAlign = align === 'right' ? 'right' : align === 'center' ? 'center' : 'left'
+        const x =
+          align === 'left'
+            ? box.x + indent
+            : align === 'right'
+              ? box.x + box.w
+              : box.x + (box.w + indent) / 2
+        ctx.fillText(visible, x, lineY)
+      }
+      y += lineHeight
+    })
+  }
+}
+
+/**
+ * 绘制「正文侵入封面」的正文块：完全复用正文的字体/字号/字重/颜色/字间距/
+ * 行高/段间距/首行缩进/对齐（含两端对齐），只是整体定位到封面底部。
+ */
+export function drawCoverIntrusion(
+  ctx: CanvasRenderingContext2D,
+  blocks: Block[],
+  cfg: StyleConfig,
+  geo: Geometry,
+  intrusion: CoverIntrusion,
+  height: number,
+): void {
+  if (blocks.length === 0) return
+
+  const mask: MaskConfig = cfg.mask
+  const origin = getTextOrigin(cfg, mask, geo)
+  const { fontSize, lineHeight, paragraphSpacing, availW } = geo
+  const t = cfg.text
+  const indentPx = t.textIndent > 0 ? t.textIndent * fontSize : 0
+
+  const lineCount = blocks.reduce((sum, b) => sum + b.lines.length, 0)
+  const total = lineCount * lineHeight + Math.max(0, blocks.length - 1) * paragraphSpacing
+  const bottom = height - Math.max(0, intrusion.offsetY)
+  let y = Math.max(0, bottom - total)
+
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, Math.min(1, intrusion.opacity))
+  applyFont(ctx, t.fontFamily, fontSize, t.fontWeight, t.color, t.letterSpacing)
+
+  for (let bi = 0; bi < blocks.length; bi++) {
+    if (bi > 0) y += paragraphSpacing
+    const block = blocks[bi]
+    for (let li = 0; li < block.lines.length; li++) {
+      const line = block.lines[li]
+      const isFirstLineOfPara = li === 0 && block.isParaStart
+      const isLastLineOfBlock = li === block.lines.length - 1
+      const x = origin.x + (isFirstLineOfPara ? indentPx : 0)
+      const boxWidth = Math.max(1, availW - (isFirstLineOfPara ? indentPx : 0))
+      const stretch = !(isLastLineOfBlock && block.isParaEnd)
+      paintLine(ctx, line, x, y, boxWidth, fontSize, t.textAlign, t.letterSpacing, stretch)
       y += lineHeight
     }
   }
+  ctx.restore()
 }
 
 /**

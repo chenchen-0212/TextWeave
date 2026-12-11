@@ -2,7 +2,9 @@ import type {
   AppliedParams,
   Block,
   CoverItem,
+  CoverImageBox,
   CoverTextBox,
+  CoverTextOrientation,
   Diagnostics,
   Geometry,
   Line,
@@ -13,6 +15,7 @@ import type {
 } from '../types'
 import type { FontMetrics } from './FontMetrics'
 import { breakIntoLines, breakRaw } from './lineBreaker'
+import { toGraphemes } from './graphemes'
 import { measurePageHeight, paginate } from './paginator'
 import { splitByLength, splitClauses, splitParagraphs, splitSentences } from './splitter'
 import { solvePageConstraint } from './constraint'
@@ -263,19 +266,89 @@ export function layoutCoverTextBoxes(
   const boxes: CoverTextBox[] = []
 
   for (const el of item.texts) {
-    const text = el.text.trim()
-    if (!text || !el.enabled) continue
+    if (!el.enabled) continue
+    // 保留换行 / 空格 / 缩进：只规范化换行符；空白仅用于判断是否为空
+    const text = el.text.replace(/\r\n?/g, '\n')
+    if (!text.trim()) continue
 
     const maxWidth = Math.max(el.fontSize * 2, W * clamp(el.widthRatio, 0.2, 1))
     // 元素自身未指定字体时跟随正文，保证旧数据与升级前逐像素一致
     const family = el.fontFamily || cfg.text.fontFamily
-    metrics.setFont(family, el.fontSize, el.fontWeight, cfg.text.letterSpacing)
-    const lines = breakRaw(text, metrics, maxWidth).filter((l) => l.text.length > 0)
-    if (lines.length === 0) continue
+    const letterSpacing = el.letterSpacing ?? cfg.text.letterSpacing
+    metrics.setFont(family, el.fontSize, el.fontWeight, letterSpacing)
+    const lineHeight = el.fontSize * (el.lineHeightRatio ?? 1.25)
+    const orientation: CoverTextOrientation = el.orientation ?? 'horizontal'
+    const textAlign = el.textAlign ?? el.align ?? 'center'
+    const indentPx = (el.textIndent ?? 0) * el.fontSize
+    const paraGap = (el.paragraphSpacingRatio ?? 0) * el.fontSize
 
-    const lineHeight = el.fontSize * 1.25
-    const w = Math.min(maxWidth, Math.max(...lines.map((l) => l.width)))
-    const h = lines.length * lineHeight
+    let lines: Line[]
+    let w: number
+    let h: number
+    let lineIndents: number[] = []
+    let lineGaps: number[] = []
+
+    if (orientation === 'vertical' || orientation === 'vertical-reverse') {
+      // 竖排：逐字分列。此时 widthRatio 表示「单列最大高度占封面高的比例」
+      const chars = toGraphemes(text)
+      let colW = el.fontSize
+      for (const ch of chars) colW = Math.max(colW, metrics.widthOf(ch))
+      const maxColH = Math.max(lineHeight, H * clamp(el.widthRatio, 0.2, 1))
+      const perCol = Math.max(1, Math.floor(maxColH / lineHeight))
+
+      // 换行符强制换列；其余字按每列上限自然分列
+      const cols: string[][] = []
+      let cur: string[] = []
+      for (const ch of chars) {
+        if (ch === '\n' || ch === '\r') {
+          // 空行用一格空白占位，保证竖排里换行也留出间距
+          cols.push(cur.length > 0 ? cur : [' '])
+          cur = []
+          continue
+        }
+        cur.push(ch)
+        if (cur.length >= perCol) {
+          cols.push(cur)
+          cur = []
+        }
+      }
+      if (cur.length > 0) cols.push(cur)
+      if (cols.length === 0) continue
+
+      lines = cols.map((col) => {
+        // 反转纵向：列内文字从下往上，渲染仍自上而下画这串反序文本
+        const seq = orientation === 'vertical-reverse' ? [...col].reverse() : col
+        return { text: seq.join(''), width: col.length * lineHeight }
+      })
+      w = Math.max(el.fontSize, cols.length * colW)
+      h = Math.max(lineHeight, Math.max(...cols.map((c) => c.length)) * lineHeight)
+    } else {
+      // 按换行分段：记录每行的首行缩进与段前间距（与正文一致的格式）
+      const flat: Line[] = []
+      const indents: number[] = []
+      const gaps: number[] = []
+      text.split('\n').forEach((seg, si) => {
+        const segLines = breakRaw(seg, metrics, maxWidth)
+        segLines.forEach((ln, li) => {
+          flat.push(ln)
+          indents.push(li === 0 ? indentPx : 0)
+          gaps.push(si > 0 && li === 0 ? paraGap : 0)
+        })
+      })
+      // 反转横向：每行文字反序（从右往左），宽度按反序后的文本重测
+      lines =
+        orientation === 'horizontal-reverse'
+          ? flat.map((l) => {
+              const t = toGraphemes(l.text).reverse().join('')
+              return { text: t, width: metrics.widthOfText(t) }
+            })
+          : flat
+      if (lines.length === 0) continue
+      lineIndents = indents
+      lineGaps = gaps
+      w = Math.max(...lines.map((line, i) => line.width + (indents[i] ?? 0)))
+      h = lines.length * lineHeight + gaps.reduce((sum, g) => sum + g, 0)
+    }
 
     // 锚点 → 左上角
     const anchorX = el.placed ? clamp(el.x, 0, 1) * W : W / 2
@@ -324,6 +397,12 @@ export function layoutCoverTextBoxes(
       fontWeight: el.fontWeight,
       color: el.color,
       align: el.align,
+      orientation,
+      lineHeight,
+      letterSpacing,
+      textAlign,
+      lineIndents,
+      lineGaps,
       mask: textMask,
       maskEnabled: el.maskEnabled,
       z: Number.isFinite(el.z) ? el.z : 0,
@@ -338,6 +417,43 @@ export function layoutCoverTextBoxes(
   boxes.sort((a, b) => a.z - b.z)
   markOverlaps(boxes)
   return boxes
+}
+
+/** 计算一张封面上全部图片元素的包围盒（逻辑坐标，已钳制到画布内）。 */
+export function layoutCoverImageBoxes(cfg: StyleConfig, item: CoverItem): CoverImageBox[] {
+  const { width: W, height: H } = pageCanvasSize(cfg, 'cover')
+  const out: CoverImageBox[] = []
+
+  for (const el of item.images ?? []) {
+    if (!el.enabled || !el.path) continue
+    const ratio = el.aspect > 0 ? el.aspect : 1
+    let w = Math.max(16, W * clamp(el.widthRatio, 0.02, 1))
+    let h = w / ratio
+    // 高度或宽度越过画布时按比例回退，保证整张图落在封面内
+    if (h > H) {
+      h = H
+      w = h * ratio
+    }
+    if (w > W) {
+      w = W
+      h = w / ratio
+    }
+    const cx = clamp(el.x, 0, 1) * W
+    const cy = clamp(el.y, 0, 1) * H
+    const x = clamp(cx - w / 2, 0, Math.max(0, W - w))
+    const y = clamp(cy - h / 2, 0, Math.max(0, H - h))
+    out.push({
+      elementId: el.id,
+      x,
+      y,
+      w,
+      h,
+      path: el.path,
+      opacity: clamp(el.opacity, 0, 1),
+      z: Number.isFinite(el.z) ? el.z : 0,
+    })
+  }
+  return out
 }
 
 /** 两两相交检测，给出重叠标记（仅提示，不阻断渲染）。 */
@@ -363,6 +479,7 @@ function buildOneCoverPage(cfg: StyleConfig, item: CoverItem, metrics: FontMetri
     coverId: item.id,
     blocks: [],
     coverTextBoxes,
+    coverImageBoxes: layoutCoverImageBoxes(cfg, item),
     usedHeight: coverTextBoxes.reduce((sum, b) => sum + b.h, 0),
   }
 }
@@ -389,12 +506,22 @@ function layoutOnce(
   metrics: FontMetrics,
   fontSize: number,
   spacingFactor: number,
-): { contentPages: Block[][]; geo: Geometry; fixes: number; splitParagraphs: number; overflow: boolean } {
+  skipLines = 0,
+): {
+  contentPages: Block[][]
+  geo: Geometry
+  fixes: number
+  splitParagraphs: number
+  overflow: boolean
+  skippedBlocks: Block[]
+} {
   const geo = computeGeometry(cfg, fontSize, spacingFactor)
   metrics.setFont(cfg.text.fontFamily, geo.fontSize, cfg.text.fontWeight, cfg.text.letterSpacing)
 
   const { blocks, fixes } = buildContentBlocks(text, metrics, geo)
-  const result = paginate(blocks, {
+  // 侵入的行若不在正文重复：先摘掉这些行，再对剩余块重新分页
+  const { rest, removed } = splitLeadingLines(blocks, skipLines)
+  const result = paginate(rest, {
     availHeight: geo.availH,
     lineHeight: geo.lineHeight,
     paragraphSpacing: geo.paragraphSpacing,
@@ -407,7 +534,42 @@ function layoutOnce(
     fixes,
     splitParagraphs: result.splitParagraphs,
     overflow: result.overflow,
+    skippedBlocks: removed,
   }
+}
+
+/**
+ * 把正文开头 count 行摘出来：返回剩余块与被摘出的块。
+ * 剩余块会重新分页，后面的内容自动补满第一页。
+ */
+function splitLeadingLines(blocks: Block[], count: number): { rest: Block[]; removed: Block[] } {
+  if (count <= 0) return { rest: blocks, removed: [] }
+  const removed: Block[] = []
+  const rest: Block[] = []
+  let left = count
+
+  for (const b of blocks) {
+    if (left <= 0) {
+      rest.push(b)
+      continue
+    }
+    if (b.lines.length === 0) continue
+    const take = Math.min(left, b.lines.length)
+    // 被摘出的部分保留段落信息（首行缩进/段间距/两端对齐都要用）
+    removed.push({
+      ...b,
+      lines: b.lines.slice(0, take),
+      isParaEnd: take === b.lines.length ? b.isParaEnd : false,
+    })
+    if (take < b.lines.length) {
+      // 摘走段首若干行后，剩余行不再算段落起点（避免错误的首行缩进）
+      rest.push({ ...b, lines: b.lines.slice(take), isParaStart: false })
+      left = 0
+    } else {
+      left -= take
+    }
+  }
+  return { rest, removed }
 }
 
 /**
@@ -437,6 +599,14 @@ export function buildLayout(text: string, cfg: StyleConfig, metrics: FontMetrics
     }
   }
 
+  // 侵入且不在正文重复时，排版阶段就摘掉前 N 行（分页会据此重排）
+  const intrudingCovers = cfg.cover.items.filter((it) => it.enabled && it.intrusion?.enable)
+  const governing = intrudingCovers[0]
+  const skipLines =
+    governing && !governing.intrusion.keepInBody
+      ? Math.max(1, Math.round(governing.intrusion.lines))
+      : 0
+
   // 复用同一个 metrics 实例，缓存按字号分层，二分搜索期间不会互相污染
   const outcome = solvePageConstraint(
     {
@@ -448,13 +618,16 @@ export function buildLayout(text: string, cfg: StyleConfig, metrics: FontMetrics
       minFontSize: MIN_FONT_SIZE,
     },
     (fs, factor) => {
-      const r = layoutOnce(normalized, cfg, metrics, fs, factor)
+      const r = layoutOnce(normalized, cfg, metrics, fs, factor, skipLines)
       return { value: r, totalPages: coverCount + r.contentPages.length }
     },
   )
 
   const r = outcome.value
   const geo = computeGeometry(cfg, outcome.fontSize, outcome.tightenedSpacing ? 0.6 : 1)
+
+  // 供封面叠加：裁行模式用被摘出的块，否则从正文开头截取（保留段落信息）
+  const flatBody = r.contentPages.flat()
 
   // 组装最终页序：多张封面按列表顺序排在正文之前
   const pages: Page[] = []
@@ -472,6 +645,17 @@ export function buildLayout(text: string, cfg: StyleConfig, metrics: FontMetrics
       blocks,
       usedHeight: measurePageHeight(blocks, r.geo.lineHeight, r.geo.paragraphSpacing),
     })
+  }
+
+  // 正文侵入封面：把正文开头若干块挂到启用了侵入的封面页上，渲染时按正文样式叠加
+  for (const page of pages) {
+    if (page.kind !== 'cover') continue
+    const cover = cfg.cover.items.find((it) => it.id === page.coverId)
+    const intr = cover?.intrusion
+    if (!intr?.enable || intr.lines <= 0) continue
+    const n = Math.max(1, Math.round(intr.lines))
+    page.intrusionBlocks =
+      skipLines > 0 ? r.skippedBlocks : splitLeadingLines(flatBody, n).removed
   }
 
   const diag = buildDiagnostics(pages, r.geo, {

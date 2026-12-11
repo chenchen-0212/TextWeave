@@ -8,18 +8,27 @@
  */
 
 import { computed, ref, watch } from 'vue'
-import type { CoverItem, CoverTextElement, FontEntry, MaskType } from '../../types'
-import { BLEND_MODES, defaultCoverTextMaskOfType } from '../../types'
+import type { CoverItem, CoverTextElement, CoverTextOrientation, FontEntry, MaskType } from '../../types'
+import { BLEND_MODES, COVER_TEXT_ORIENTATIONS, defaultCoverTextMaskOfType } from '../../types'
 import { useAppStore } from '../../stores/config'
 import FontPicker from '../FontPicker.vue'
 import MaskControls from './MaskControls.vue'
 import TextMaskControls from './TextMaskControls.vue'
 import ParamField from '../ui/ParamField.vue'
+import TextStyleDialog from '../TextStyleDialog.vue'
 
 const props = defineProps<{ cover: CoverItem }>()
 
 const store = useAppStore()
 const cfg = store.cfg
+
+const STYLE_ALIGNS = [
+  { value: 'left', label: '左对齐' },
+  { value: 'center', label: '居中' },
+  { value: 'right', label: '右对齐' },
+  { value: 'justify', label: '两端对齐' },
+]
+const styleTarget = ref<CoverTextElement | null>(null)
 
 const WEIGHTS = [
   { value: 400, label: '常规 400' },
@@ -32,6 +41,8 @@ const ALIGNS = [
   { value: 'center', label: '居中' },
   { value: 'right', label: '右对齐' },
 ]
+
+const ORIENTATIONS = COVER_TEXT_ORIENTATIONS.map((o) => ({ value: o.value, label: o.label }))
 
 const LAYOUTS = [
   { value: 'center', label: '居中' },
@@ -198,12 +209,17 @@ const hasImage = computed(() => {
         </button>
       </div>
 
-      <input
+      <button class="btn sm mb8" type="button" @click.stop="styleTarget = el">
+        文字样式…
+      </button>
+
+      <textarea
         v-model="el.text"
-        type="text"
-        placeholder="文本内容（留空则不输出）"
+        rows="3"
+        placeholder="文本内容（支持换行、空格、缩进；留空则不输出）"
         class="mb8"
-      />
+        style="width: 100%; resize: vertical; min-height: 64px"
+      ></textarea>
       <div v-if="!el.text.trim()" class="field-hint" style="margin-left: 0">
         空文本不会输出，但仍可保留位置。
       </div>
@@ -261,6 +277,13 @@ const hasImage = computed(() => {
         :modelValue="el.align"
         :options="ALIGNS"
         @update:modelValue="(v) => (el.align = String(v) as 'left' | 'center' | 'right')"
+      />
+      <ParamField
+        label="排列模式"
+        type="select"
+        :modelValue="el.orientation"
+        :options="ORIENTATIONS"
+        @update:modelValue="(v) => (el.orientation = String(v) as CoverTextOrientation)"
       />
       <ParamField
         label="颜色"
@@ -363,6 +386,60 @@ const hasImage = computed(() => {
       </button>
     </div>
 
+    <!-- 图片元素：可在预览里直接拖动定位 -->
+    <div class="cover-group-title">图片元素</div>
+    <div class="field-hint" style="margin-left: 0; margin-top: 0">
+      添加后可在中间预览的封面页上直接拖动；图片路径仅保存在本机，不随分享码传输。
+    </div>
+
+    <div
+      v-for="(img, i) in cover.images"
+      :key="img.id"
+      class="ctext-item"
+      :class="{ sel: store.selectedCoverTextId === img.id, off: !img.enabled }"
+      @click="store.selectedCoverTextId = img.id"
+    >
+      <div class="row between">
+        <label class="check-row" style="flex: 1">
+          <input v-model="img.enabled" type="checkbox" @click.stop />
+          <span style="font-size: 11.5px">图片 {{ i + 1 }}</span>
+        </label>
+        <span class="ctext-pos mono">{{ img.name || '未选图' }}</span>
+        <button
+          class="btn sm ghost"
+          type="button"
+          title="删除该图片"
+          @click.stop="store.removeCoverImage(cover.id, img.id)"
+        >
+          删
+        </button>
+      </div>
+      <ParamField
+        label="宽度"
+        :modelValue="img.widthRatio"
+        :min="0.05"
+        :max="1"
+        :step="0.01"
+        :decimals="2"
+        @update:modelValue="(v) => (img.widthRatio = Number(v))"
+      />
+      <ParamField
+        label="不透明度"
+        :modelValue="img.opacity"
+        :min="0"
+        :max="1"
+        :step="0.05"
+        :decimals="2"
+        @update:modelValue="(v) => (img.opacity = Number(v))"
+      />
+    </div>
+
+    <div class="row mt8">
+      <button class="btn sm" type="button" @click="store.addCoverImage(cover.id)">
+        ＋ 添加图片
+      </button>
+    </div>
+
     <!-- 版式 -->
     <div class="cover-group-title">版式</div>
     <ParamField
@@ -373,6 +450,51 @@ const hasImage = computed(() => {
       @update:modelValue="(v) => setCover('layout', v)"
     />
     <div class="field-hint">仅对未拖拽定位（自动版式）的文本生效。</div>
+
+    <!-- 正文侵入封面（仅图文模式） -->
+    <template v-if="store.outputForm === 'text'">
+      <div class="cover-group-title">正文侵入封面</div>
+      <ParamField
+        label="启用"
+        type="check"
+        :modelValue="cover.intrusion.enable"
+        @update:modelValue="(v) => (cover.intrusion.enable = Boolean(v))"
+      />
+      <template v-if="cover.intrusion.enable">
+        <ParamField
+          label="正文中仍显示"
+          type="check"
+          :modelValue="cover.intrusion.keepInBody"
+          @update:modelValue="(v) => (cover.intrusion.keepInBody = Boolean(v))"
+        />
+        <ParamField
+          label="侵入行数"
+          :modelValue="cover.intrusion.lines"
+          :min="1"
+          :max="50"
+          unit="行"
+          @update:modelValue="(v) => (cover.intrusion.lines = Number(v))"
+        />
+        <ParamField
+          label="不透明度"
+          :modelValue="cover.intrusion.opacity"
+          :min="0"
+          :max="1"
+          :step="0.05"
+          :decimals="2"
+          @update:modelValue="(v) => (cover.intrusion.opacity = Number(v))"
+        />
+        <ParamField
+          label="距底部"
+          :modelValue="cover.intrusion.offsetY"
+          :min="0"
+          :max="2000"
+          unit="px"
+          @update:modelValue="(v) => (cover.intrusion.offsetY = Number(v))"
+        />
+        <div class="field-hint">取正文开头若干行叠在封面底部；正文页本身仍完整输出。</div>
+      </template>
+    </template>
 
     <!-- 背景图 -->
     <div class="cover-group-title">背景图</div>
@@ -568,6 +690,14 @@ const hasImage = computed(() => {
     <div v-else class="field-hint">
       当前沿用正文蒙版作为整页底衬。封面上每块文字还可以各自挂载蒙版（见上方「该文本的蒙版」）。
     </div>
+
+    <TextStyleDialog
+      v-if="styleTarget"
+      :model="styleTarget"
+      title="文字样式"
+      :aligns="STYLE_ALIGNS"
+      @close="styleTarget = null"
+    />
   </div>
 </template>
 

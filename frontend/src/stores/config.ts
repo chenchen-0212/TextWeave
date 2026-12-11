@@ -20,8 +20,10 @@ import {
   CANVAS_PRESETS,
   MAX_COVERS,
   MAX_COVER_TEXTS,
+  MAX_COVER_IMAGES,
   MAX_OVERLAY_ITEMS,
   defaultConfig,
+  defaultCoverImage,
   defaultCoverItem,
   defaultCoverText,
   defaultCoverTextMask,
@@ -830,11 +832,13 @@ export const useAppStore = defineStore('app', () => {
 
   /** 释放不再被任何封面引用的位图，避免长时间编辑后内存堆积。 */
   function pruneCoverImages(): void {
-    const live = new Set(
-      cfg.cover.items
-        .filter((it) => it.enabled && it.background.useOwn && it.background.path)
-        .map((it) => it.background.path),
-    )
+    const live = new Set<string>()
+    for (const it of cfg.cover.items) {
+      if (it.enabled && it.background.useOwn && it.background.path) live.add(it.background.path)
+      for (const img of it.images ?? []) {
+        if (img.enabled && img.path) live.add(img.path)
+      }
+    }
 
     let changed = false
     const next = new Map<string, BackgroundSource>()
@@ -855,6 +859,9 @@ export const useAppStore = defineStore('app', () => {
     for (const it of cfg.cover.items) {
       if (it.enabled && it.background.useOwn && it.background.path) {
         coverWanted.add(it.background.path)
+      }
+      for (const img of it.images ?? []) {
+        if (img.enabled && img.path) coverWanted.add(img.path)
       }
     }
     const overlayWanted = new Set<string>()
@@ -1434,6 +1441,54 @@ export const useAppStore = defineStore('app', () => {
     cover.texts.push(el)
     selectedCoverTextId.value = el.id
     scheduleRebuild(0)
+  }
+
+  /** 添加一张封面图片：选图、记录原图宽高比、载入位图缓存。 */
+  async function addCoverImage(coverId: string): Promise<void> {
+    const cover = cfg.cover.items.find((c) => c.id === coverId)
+    if (!cover) return
+    if (cover.images.length >= MAX_COVER_IMAGES) {
+      layoutMessage.value = `单张封面最多 ${MAX_COVER_IMAGES} 张图片`
+      return
+    }
+    const path = await api.pickImage()
+    if (!path) return
+    const info = await api.probeImage(path)
+    const name = (path.split(/[\\/]/).pop() ?? '').replace(/\.[^.]+$/, '')
+    const el = defaultCoverImage({
+      path,
+      name,
+      aspect: info && info.height > 0 ? info.width / info.height : 1,
+      z: cover.images.reduce((m, it) => Math.max(m, it.z), 0) + 1,
+    })
+    cover.images.push(el)
+    selectedCoverTextId.value = el.id
+    await ensureCoverImage(path)
+    scheduleRebuild(0)
+  }
+
+  function removeCoverImage(coverId: string, elementId: string): void {
+    const cover = cfg.cover.items.find((c) => c.id === coverId)
+    if (!cover) return
+    cover.images = cover.images.filter((it) => it.id !== elementId)
+    if (selectedCoverTextId.value === elementId) selectedCoverTextId.value = ''
+    void syncCoverImages()
+  }
+
+  /** 拖动封面图片：写入归一化中心坐标。 */
+  function moveCoverImage(coverId: string, elementId: string, x: number, y: number): void {
+    const cover = cfg.cover.items.find((c) => c.id === coverId)
+    const el = cover?.images.find((it) => it.id === elementId)
+    if (!el) return
+    el.x = x
+    el.y = y
+    el.placed = true
+    scheduleRebuild(0)
+  }
+
+  function beginCoverImageMove(_coverId: string, elementId: string): void {
+    // 图片不进入文本撤销栈，拖拽即时生效
+    selectedCoverTextId.value = elementId
   }
 
   /** 删除一个文本元素；至少保留一个（空元素），避免封面无任何可编辑入口。 */
@@ -2268,6 +2323,10 @@ export const useAppStore = defineStore('app', () => {
     selectedCoverTextId,
     coverTextUndo,
     addCoverText,
+    addCoverImage,
+    removeCoverImage,
+    moveCoverImage,
+    beginCoverImageMove,
     removeCoverText,
     toggleCoverTextMask,
     moveCoverTextLayer,

@@ -15,7 +15,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/config'
 import { CanvasRenderer } from '../render/CanvasRenderer'
 import { pageCanvasSize } from '../core/pageCanvas'
-import type { CoverTextBox } from '../types'
+import type { CoverImageBox, CoverTextBox } from '../types'
+import { defaultCoverTextMask } from '../types'
 
 const store = useAppStore()
 
@@ -28,10 +29,36 @@ let ro: ResizeObserver | null = null
 
 const page = computed(() => store.current)
 
-/** 封面页的文本包围盒（逻辑坐标，来自 core） */
+/** 封面页的可拖拽元素：文本包围盒 + 图片包围盒（统一成同一套命中/拖拽结构） */
 const coverBoxes = computed<CoverTextBox[]>(() => {
   const p = page.value
-  return p && p.kind === 'cover' ? (p.coverTextBoxes ?? []) : []
+  if (!p || p.kind !== 'cover') return []
+  const texts = p.coverTextBoxes ?? []
+  const imgs = (p.coverImageBoxes ?? []).map<CoverTextBox>((b: CoverImageBox) => ({
+    elementId: b.elementId,
+    lines: [],
+    x: b.x,
+    y: b.y,
+    w: b.w,
+    h: b.h,
+    fontFamily: '',
+    fontSize: 0,
+    fontWeight: 400,
+    color: '',
+    align: 'center',
+    orientation: 'horizontal',
+    lineHeight: 0,
+    letterSpacing: 0,
+    textAlign: 'center',
+    mask: defaultCoverTextMask(),
+    maskEnabled: false,
+    z: b.z,
+    panel: { x: b.x, y: b.y, w: b.w, h: b.h },
+    padXUsed: 0,
+    padYUsed: 0,
+    overlapped: false,
+  }))
+  return [...texts, ...imgs].sort((a, b) => a.z - b.z)
 })
 
 const isCoverPage = computed(() => page.value?.kind === 'cover')
@@ -63,6 +90,8 @@ const dragging = ref(false)
 /** 拖拽起点（逻辑坐标）与抓取偏移 */
 let grabDX = 0
 let grabDY = 0
+/** 当前拖动的是文本还是图片 */
+let dragKind: 'text' | 'image' = 'text'
 
 const selectedId = computed(() => store.selectedCoverTextId)
 
@@ -181,15 +210,27 @@ function onPointerDown(e: PointerEvent): void {
   ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
 
   const cover = store.activeCover()
-  const meta = cover?.texts.find((t) => t.id === hit.elementId)
-  if (!cover || !meta) return
-
+  if (!cover) return
   const W = pageSize.value.width
   const H = pageSize.value.height
+
+  const img = cover.images.find((it) => it.id === hit.elementId)
+  if (img) {
+    store.beginCoverImageMove(cover.id, img.id)
+    grabDX = p.x - img.x * W
+    grabDY = p.y - img.y * H
+    dragKind = 'image'
+    dragging.value = true
+    return
+  }
+
+  const meta = cover.texts.find((t) => t.id === hit.elementId)
+  if (!meta) return
   // 抓取偏移 = 指针位置 − 当前锚点（逻辑 px），保证拖动时元素不跳动
   store.beginCoverTextMove(cover.id, hit.elementId)
   grabDX = p.x - meta.x * W
   grabDY = p.y - meta.y * H
+  dragKind = 'text'
   dragging.value = true
 }
 
@@ -212,12 +253,10 @@ function onPointerMove(e: PointerEvent): void {
   guides.value = snapped.guides
 
   // 越界钳制：锚点限定 [0,1]；包围盒钳制由排版层兜底
-  store.moveCoverText(
-    cover.id,
-    id,
-    Math.min(1, Math.max(0, snapped.x)),
-    Math.min(1, Math.max(0, snapped.y)),
-  )
+  const nx = Math.min(1, Math.max(0, snapped.x))
+  const ny = Math.min(1, Math.max(0, snapped.y))
+  if (dragKind === 'image') store.moveCoverImage(cover.id, id, nx, ny)
+  else store.moveCoverText(cover.id, id, nx, ny)
 }
 
 function onPointerUp(): void {
@@ -335,7 +374,17 @@ function onKey(e: KeyboardEvent): void {
       const cover = store.activeCover()
       if (cover) {
         e.preventDefault()
-        store.nudgeCoverText(cover.id, store.selectedCoverTextId, delta[0], delta[1])
+        const img = cover.images.find((it) => it.id === store.selectedCoverTextId)
+        if (img) {
+          store.moveCoverImage(
+            cover.id,
+            img.id,
+            Math.min(1, Math.max(0, img.x + delta[0] / pageSize.value.width)),
+            Math.min(1, Math.max(0, img.y + delta[1] / pageSize.value.height)),
+          )
+        } else {
+          store.nudgeCoverText(cover.id, store.selectedCoverTextId, delta[0], delta[1])
+        }
         return
       }
     }

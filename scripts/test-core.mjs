@@ -1016,8 +1016,10 @@ function testChatLayout() {
     }),
   )
   const blocks = chatLayout.buildChatBlocks(burst, cfg, makeMetrics(), 900)
-  check('同一人连发不重复昵称行', blocks[0].headHeight > 0 && blocks[1].headHeight === 0,
-    `${blocks[0].headHeight} / ${blocks[1].headHeight}`)
+  // 时间已拆成独立的 system 块，昵称行检查只看人物消息块
+  const msgBlocks = blocks.filter((b) => b.side !== 'system')
+  check('同一人连发不重复昵称行', msgBlocks[0].headHeight > 0 && msgBlocks[1].headHeight === 0,
+    `${msgBlocks[0].headHeight} / ${msgBlocks[1].headHeight}`)
 
   // 底部输入框：行数决定高度，且内容不溢出卡片
   const one = defaultConfig()

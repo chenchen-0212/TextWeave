@@ -2,12 +2,14 @@
 /** 引导元素图层（N-03）：二维码 / logo / 水印 / CTA 文字条，全页位置一致叠加。 */
 
 import { useAppStore } from '../../stores/config'
-import { OVERLAY_ANCHORS } from '../../types'
+import { COVER_TEXT_ORIENTATIONS, OVERLAY_ANCHORS } from '../../types'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
 
 const store = useAppStore()
 const cfg = store.cfg
+
+const ORIENTATIONS = COVER_TEXT_ORIENTATIONS.map((o) => ({ value: o.value, label: o.label }))
 
 function onAnchorChange(id: string, v: string): void {
   const item = cfg.overlay.items.find((it) => it.id === id)
@@ -64,6 +66,20 @@ function kindLabel(kind: string): string {
           :max="200"
           unit="px"
           @update:modelValue="(v) => (item.fontSize = Number(v))"
+        />
+        <ParamField
+          label="排列模式"
+          type="select"
+          :modelValue="item.orientation"
+          :options="ORIENTATIONS"
+          @update:modelValue="
+            (v) =>
+              (item.orientation = String(v) as
+                | 'horizontal'
+                | 'horizontal-reverse'
+                | 'vertical'
+                | 'vertical-reverse')
+          "
         />
         <ParamField
           label="文字颜色"

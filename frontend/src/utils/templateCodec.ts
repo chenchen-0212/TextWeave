@@ -3,6 +3,8 @@ import type {
   CardMask,
   CoverBackground,
   CoverItem,
+  CoverImageElement,
+  CoverIntrusion,
   CoverSet,
   CoverTextElement,
   GradientMask,
@@ -20,6 +22,7 @@ import {
   FORUM_BG_TEMPLATES,
   MAX_COVERS,
   MAX_COVER_TEXTS,
+  MAX_COVER_IMAGES,
   MAX_EXPORT_SIZES,
   MAX_OVERLAY_ITEMS,
   SHARE_CODE_PREFIX,
@@ -65,6 +68,13 @@ const CARD_POS: EnumMap = { stretchToFill: 's', center: 'c', top: 't', bottom: '
 const COVER_LAYOUT: EnumMap = { center: 'c', top: 't', bottom: 'b' }
 /** 封面文本水平对齐（v4 新增） */
 const COVER_TEXT_ALIGN: EnumMap = { left: 'l', center: 'c', right: 'r' }
+const COVER_TEXT_ORIENT: EnumMap = {
+  horizontal: 'h',
+  'horizontal-reverse': 'hr',
+  vertical: 'v',
+  'vertical-reverse': 'vr',
+}
+const COVER_TEXT_INLINE_ALIGN: EnumMap = { left: 'l', center: 'c', right: 'r', justify: 'j' }
 /** 尺寸单位（v5 新增） */
 const SIZE_UNIT: EnumMap = { px: 'p', mm: 'm', cm: 'c', in: 'i' }
 /** 朝向（v5 新增） */
@@ -540,6 +550,11 @@ function sanitizeOverlay(raw: unknown, keepPaths: boolean): StyleConfig['overlay
         ...base,
         kind: 'text',
         text: str(it.text, '', 200),
+        orientation: pick(
+          it.orientation,
+          ['horizontal', 'horizontal-reverse', 'vertical', 'vertical-reverse'],
+          'horizontal',
+        ),
         fontSize: int(it.fontSize, 34, 10, 200),
         fontWeight: pick(it.fontWeight, [300, 400, 500, 700] as const, 500),
         color: color(it.color, '#FFFFFF'),
@@ -732,6 +747,8 @@ function sanitizeCoverItem(raw: unknown, index: number, keepPaths: boolean): Cov
     id: str(o.id, d.id, 64) || d.id,
     enabled: bool(o.enabled, true),
     texts,
+    images: sanitizeCoverImages(o.images, keepPaths),
+    intrusion: sanitizeCoverIntrusion(o.intrusion),
     layout: pick(o.layout, ['center', 'top', 'bottom'], d.layout),
     useOwnMask: bool(o.useOwnMask, false),
     mask: sanitizeMask(o.mask, defaultCoverMask()),
@@ -783,9 +800,23 @@ function sanitizeCoverTexts(
           ? color(isLegacy ? legacy.color : t.color, '')
           : '',
       align: pick(t.align, ['left', 'center', 'right'], 'center'),
+      orientation: pick(
+        t.orientation,
+        ['horizontal', 'horizontal-reverse', 'vertical', 'vertical-reverse'],
+        'horizontal',
+      ),
       x: num(t.x, 0.5, 0, 1),
       y: num(t.y, 0.5, 0, 1),
       widthRatio: num(t.widthRatio, 0.86, 0.2, 1),
+      lineHeightRatio: num(t.lineHeightRatio, 1.25, 0.8, 3),
+      letterSpacing: num(t.letterSpacing, 0, -5, 20),
+      paragraphSpacingRatio: num(t.paragraphSpacingRatio, 0, 0, 3),
+      textIndent: int(t.textIndent, 0, 0, 10),
+      textAlign: pick(
+        t.textAlign,
+        ['left', 'center', 'right', 'justify'],
+        pick(t.align, ['left', 'center', 'right'], 'center'),
+      ),
       placed: bool(t.placed, false),
       // 文本自带蒙版：缺失时给一份默认（且默认关闭），旧数据外观不变
       mask: sanitizeCoverTextMask(t.mask),
@@ -797,6 +828,48 @@ function sanitizeCoverTexts(
 
   if (out.length === 0) out.push(defaultCoverText())
   return out
+}
+
+/** 净化封面图片元素：路径属本机资源，keepPaths=false（分享码）时整项丢弃。 */
+function sanitizeCoverImages(raw: unknown, keepPaths: boolean): CoverImageElement[] {
+  const list = Array.isArray(raw) ? raw : []
+  const out: CoverImageElement[] = []
+  const seen = new Set<string>()
+
+  for (const entry of list.slice(0, MAX_COVER_IMAGES)) {
+    if (out.length >= MAX_COVER_IMAGES) break
+    const it = obj(entry)
+    let id = str(it.id, '', 64)
+    if (!id || seen.has(id)) id = `cimg-${out.length}-${Math.random().toString(36).slice(2, 6)}`
+    seen.add(id)
+    const path = keepPaths ? str(it.path, '', 500) : ''
+    if (!path) continue
+    out.push({
+      id,
+      enabled: bool(it.enabled, true),
+      path,
+      name: str(it.name, '', 120),
+      x: num(it.x, 0.5, 0, 1),
+      y: num(it.y, 0.5, 0, 1),
+      widthRatio: num(it.widthRatio, 0.4, 0.02, 1),
+      aspect: num(it.aspect, 1, 0.01, 100),
+      opacity: num(it.opacity, 1, 0, 1),
+      placed: bool(it.placed, false),
+      z: int(it.z, out.length, -MAX_COVER_IMAGES, MAX_COVER_IMAGES),
+    })
+  }
+  return out
+}
+
+function sanitizeCoverIntrusion(raw: unknown): CoverIntrusion {
+  const o = obj(raw)
+  return {
+    enable: bool(o.enable, false),
+    lines: int(o.lines, 3, 1, 50),
+    opacity: num(o.opacity, 1, 0, 1),
+    offsetY: int(o.offsetY, 96, 0, 2000),
+    keepInBody: bool(o.keepInBody, true),
+  }
 }
 
 /**
@@ -1036,6 +1109,15 @@ function encodeCover(c: CoverItem): unknown[] {
     c.useOwnMask ? 1 : 0,
     c.useOwnMask ? encodeMask(c.mask) : [],
     encodeCoverBackground(c.background),
+    // ---- 正文侵入封面：关闭时只存 0，避免撑大分享码 ----
+    c.intrusion?.enable
+      ? [
+          r0(c.intrusion.lines),
+          r2(c.intrusion.opacity),
+          r0(c.intrusion.offsetY),
+          c.intrusion.keepInBody ? 1 : 0,
+        ]
+      : 0,
   ]
 }
 
@@ -1061,6 +1143,14 @@ function encodeCoverText(t: CoverTextElement): unknown[] {
     // ---- v7 追加：元素字体（family + 来源；路径与本机相关，不进分享码）----
     str(t.fontFamily ?? '', '', 100),
     enc(FONT_SOURCE, t.fontSource ?? 'system', 's'),
+    // ---- v8 追加：文字排列方向 ----
+    enc(COVER_TEXT_ORIENT, t.orientation ?? 'horizontal', 'h'),
+    // ---- v9 追加：通用文字样式（行高/字间距/段距/缩进/行内对齐）----
+    r2(t.lineHeightRatio ?? 1.25),
+    r2(t.letterSpacing ?? 0),
+    r2(t.paragraphSpacingRatio ?? 0),
+    r0(t.textIndent ?? 0),
+    enc(COVER_TEXT_INLINE_ALIGN, t.textAlign ?? t.align ?? 'center', 'c'),
   ]
 }
 
@@ -1122,16 +1212,38 @@ function decodeCover(raw: unknown, index: number, keepPaths: boolean, legacy = f
           // v7 尾部两格；旧码缺失时 sanitize 补「跟随正文」
           fontFamily: e[13],
           fontSource: e[14] === undefined ? 'system' : dec(FONT_SOURCE, e[14], 'system'),
+          // v8 尾部一格；旧码缺失时默认横向
+          orientation:
+            e[15] === undefined ? 'horizontal' : dec(COVER_TEXT_ORIENT, e[15], 'horizontal'),
+          // v9 尾部五格；旧码缺失时交给 sanitize 补默认（行内对齐取锚点对齐）
+          lineHeightRatio: e[16],
+          letterSpacing: e[17],
+          paragraphSpacingRatio: e[18],
+          textIndent: e[19],
+          textAlign:
+            e[20] === undefined ? undefined : dec(COVER_TEXT_INLINE_ALIGN, e[20], 'center'),
         }
       }),
       layout: dec(COVER_LAYOUT, g(2, 'c'), 'center'),
       useOwnMask,
       mask: useOwnMask ? decodeMask(raw[4], defaultCoverMask()) : defaultCoverMask(),
       background: decodeCoverBackground(raw[5], keepPaths),
+      intrusion: decodeCoverIntrusion(raw[6]),
     },
     index,
     keepPaths,
   )
+}
+
+function decodeCoverIntrusion(raw: unknown): Record<string, unknown> {
+  if (!Array.isArray(raw)) return {}
+  return {
+    enable: true,
+    lines: raw[0],
+    opacity: raw[1],
+    offsetY: raw[2],
+    keepInBody: raw[3] === undefined ? true : raw[3] === 1,
+  }
 }
 
 /**

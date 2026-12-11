@@ -2,7 +2,7 @@
 /** 对话版式参数：气泡几何、配色、元信息显隐与页面框架开关。 */
 
 import { useAppStore } from '../../stores/config'
-import { CHAT_INPUT_STATES, CHAT_INPUT_STYLES, type ChatInputState, type ChatInputStyle } from '../../types'
+import { CHAT_AVATAR_ALIGNS, CHAT_INPUT_STATES, CHAT_INPUT_STYLES, CHAT_MODES, type ChatAvatarAlign, type ChatInputState, type ChatInputStyle, type ChatMode } from '../../types'
 import ParamField from '../ui/ParamField.vue'
 import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
@@ -23,6 +23,8 @@ type ToggleKey =
 /** ParamField 的 options 需要可变数组，这里拷一份而不是直接传只读常量 */
 const INPUT_STATES = CHAT_INPUT_STATES.map((s) => ({ value: s.value, label: s.label }))
 const INPUT_STYLES = CHAT_INPUT_STYLES.map((s) => ({ value: s.value, label: s.label }))
+const MODES = CHAT_MODES.map((s) => ({ value: s.value, label: s.label }))
+const AVATAR_ALIGNS = CHAT_AVATAR_ALIGNS.map((s) => ({ value: s.value, label: s.label }))
 
 const TOGGLES: ReadonlyArray<{ key: ToggleKey; label: string; hint: string }> = [
   { key: 'showAvatar', label: '头像', hint: '关闭后气泡占满整行宽度' },
@@ -56,6 +58,13 @@ function setToggle(key: ToggleKey, on: boolean): void {
 <template>
   <ParamSection title="对话" :badge="`${cfg.chat.fontSize}px`">
     <ParamField
+      label="对话模式"
+      type="select"
+      :modelValue="cfg.chat.mode"
+      :options="MODES"
+      @update:modelValue="(v) => (cfg.chat.mode = v as ChatMode)"
+    />
+    <ParamField
       label="字号"
       :modelValue="cfg.chat.fontSize"
       :min="12"
@@ -79,6 +88,22 @@ function setToggle(key: ToggleKey, on: boolean): void {
       :max="200"
       unit="px"
       @update:modelValue="(v) => (cfg.chat.bubbleRadius = Number(v))"
+    />
+    <ParamField
+      label="尾巴长度"
+      :modelValue="cfg.chat.tailLength"
+      :min="0"
+      :max="150"
+      unit="px"
+      @update:modelValue="(v) => (cfg.chat.tailLength = Number(v))"
+    />
+    <ParamField
+      label="尾巴上下位置"
+      :modelValue="cfg.chat.tailOffset"
+      :min="0"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.chat.tailOffset = Number(v))"
     />
     <ParamField
       label="气泡左右内边距"
@@ -264,6 +289,7 @@ function setToggle(key: ToggleKey, on: boolean): void {
         @update:modelValue="(v) => (cfg.chat.inputLines = Number(v))"
       />
       <ParamField
+        v-if="cfg.chat.inputStyle !== 'none'"
         label="输入框状态"
         type="select"
         :modelValue="cfg.chat.inputState"
@@ -279,6 +305,21 @@ function setToggle(key: ToggleKey, on: boolean): void {
       :max="200"
       unit="px"
       @update:modelValue="(v) => (cfg.chat.avatarSize = Number(v))"
+    />
+    <ParamField
+      label="头像间距"
+      :modelValue="cfg.chat.avatarGap"
+      :min="0"
+      :max="200"
+      unit="px"
+      @update:modelValue="(v) => (cfg.chat.avatarGap = Number(v))"
+    />
+    <ParamField
+      label="头像对齐"
+      type="select"
+      :modelValue="cfg.chat.avatarAlign"
+      :options="AVATAR_ALIGNS"
+      @update:modelValue="(v) => (cfg.chat.avatarAlign = v as ChatAvatarAlign)"
     />
     <ParamField
       label="标题字号"

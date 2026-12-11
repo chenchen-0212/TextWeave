@@ -1,4 +1,4 @@
-import type { ChatBlock, ChatConfig, ForumTheme, Geometry, Page, StyleConfig } from '../types'
+import type { ChatBlock, ChatConfig, ChatMode, ForumTheme, Geometry, Page, StyleConfig } from '../types'
 import { defaultChatConfig } from '../types'
 import type { BackgroundSource } from './CanvasRenderer'
 import { applyFont } from './textPainter'
@@ -96,8 +96,29 @@ const DARK: ChatPalette = {
   avatarColors: ['#26313F', '#3A2A2A', '#22352C', '#3A3320', '#2D2A3F'],
 }
 
-function paletteOf(theme: ForumTheme | undefined): ChatPalette {
-  return theme === 'dark' ? DARK : LIGHT
+/** 微信皮肤的关键色：本人气泡绿、对方白底、主色偏绿。其余沿用浅/深色底。 */
+const WECHAT_LIGHT: Partial<ChatPalette> = {
+  selfBubble: '#95EC69',
+  selfText: '#111111',
+  otherBubble: '#FFFFFF',
+  otherText: '#111111',
+  inputFocus: '#07C160',
+  sendBg: '#07C160',
+}
+const WECHAT_DARK: Partial<ChatPalette> = {
+  selfBubble: '#3D7A3A',
+  selfText: '#FFFFFF',
+  otherBubble: '#2A2D31',
+  otherText: '#E8E8E8',
+  inputFocus: '#07C160',
+  sendBg: '#07C160',
+}
+
+/** 按对话模式覆盖基础色板；用户手动设过的颜色在绘制处仍优先。 */
+function paletteOf(theme: ForumTheme | undefined, mode: ChatMode): ChatPalette {
+  const base = theme === 'dark' ? DARK : LIGHT
+  if (mode === 'wechat') return { ...base, ...(theme === 'dark' ? WECHAT_DARK : WECHAT_LIGHT) }
+  return base
 }
 
 function chatCfg(cfg: StyleConfig): ChatConfig {
@@ -329,7 +350,9 @@ function drawInputBar(
   width: number,
   palette: ChatPalette,
 ): void {
-  if (chatCfg(cfg).inputStyle === 'wechat') {
+  const style = chatCfg(cfg).inputStyle
+  if (style === 'none') return
+  if (style === 'wechat') {
     drawWeChatInputBar(ctx, cfg, height, top, width, palette)
     return
   }
@@ -637,22 +660,55 @@ function drawBubble(
   const isSelf = block.side === 'right'
   const radiusBase = isSystem ? (c.systemBubbleRadius ?? c.bubbleRadius) : c.bubbleRadius
   const radius = Math.min(radiusBase, Math.min(block.bubbleW, block.bubbleH) / 2)
+  // 微信模式下系统提示（时间/场景）直接浮在聊天背景上，不画气泡底
+  const bareSystem = isSystem && c.mode === 'wechat'
   const bg = isSystem
     ? c.systemBubble || palette.systemBubble
     : isSelf
       ? c.selfBubble || palette.selfBubble
       : c.otherBubble || palette.otherBubble
   const fg = isSystem
-    ? c.systemText || palette.systemText
+    ? bareSystem
+      ? c.systemText || palette.secondary
+      : c.systemText || palette.systemText
     : isSelf
       ? c.selfText || palette.selfText
       : c.otherText || palette.otherText
 
   ctx.save()
-  ctx.fillStyle = bg
-  ctx.beginPath()
-  ctx.roundRect(x, top, block.bubbleW, block.bubbleH, radius)
-  ctx.fill()
+  // 人物气泡的小尾巴：靠头像一侧伸出的小三角。先画尾巴，气泡填充会盖住它的根部
+  if (!isSystem) {
+    const tw = Math.max(0, Math.round(c.tailLength))
+    if (tw > 0) {
+      // 三角形高度随长度走，保持一个稳定的形状；上下位置由 tailOffset 控制并夹在气泡内
+      const th = Math.max(6, Math.round(tw * 1.4))
+      const lo = top + th / 2
+      const hi = top + block.bubbleH - th / 2
+      const cy =
+        hi > lo ? Math.min(Math.max(top + c.tailOffset, lo), hi) : top + block.bubbleH / 2
+      ctx.fillStyle = bg
+      ctx.beginPath()
+      if (isSelf) {
+        const bx = x + block.bubbleW
+        ctx.moveTo(bx - 1, cy - th / 2)
+        ctx.lineTo(bx + tw, cy)
+        ctx.lineTo(bx - 1, cy + th / 2)
+      } else {
+        const bx = x
+        ctx.moveTo(bx + 1, cy - th / 2)
+        ctx.lineTo(bx - tw, cy)
+        ctx.lineTo(bx + 1, cy + th / 2)
+      }
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+  if (!bareSystem) {
+    ctx.fillStyle = bg
+    ctx.beginPath()
+    ctx.roundRect(x, top, block.bubbleW, block.bubbleH, radius)
+    ctx.fill()
+  }
   ctx.restore()
 
   applyFont(
@@ -690,9 +746,9 @@ export function drawChatPage(
   const c = chatCfg(cfg)
   const width = cfg.canvas.width
   const height = cfg.canvas.height
-  const palette = paletteOf(page.chatTheme)
+  const palette = paletteOf(page.chatTheme, c.mode)
   const avatarSize = c.showAvatar ? c.avatarSize : 0
-  const avatarGap = c.showAvatar ? Math.round(c.fontSize * 0.25) : 0
+  const avatarGap = c.showAvatar ? Math.round(c.avatarGap) : 0
   const avatarCol = c.showAvatar ? avatarSize + avatarGap : 0
 
   ctx.fillStyle = palette.pageBg
@@ -742,7 +798,13 @@ export function drawChatPage(
     const avatarCx = isSelf
       ? right - avatarSize / 2
       : left + avatarSize / 2
-    const avatarCy = top + block.headHeight + avatarSize / 2
+    const bubbleTop = top + block.headHeight
+    const avatarCy =
+      c.avatarAlign === 'center'
+        ? bubbleTop + block.bubbleH / 2
+        : c.avatarAlign === 'bottom'
+          ? bubbleTop + block.bubbleH - avatarSize / 2
+          : bubbleTop + avatarSize / 2
 
     if (c.showAvatar) {
       drawAvatar(

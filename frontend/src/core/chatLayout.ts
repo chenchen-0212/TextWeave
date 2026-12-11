@@ -3,6 +3,7 @@ import type {
   ChatConfig,
   ChatMaterial,
   ChatMessage,
+  ChatSide,
   Geometry,
   Line,
   Page,
@@ -74,6 +75,21 @@ export function chatInputMetrics(cfg: StyleConfig, width: number): ChatInputMetr
   const lineHeight = Math.round(base * 1.35)
   const left = Math.max(0, Math.round(c.padding.left))
   const right = Math.max(0, Math.round(c.padding.right))
+
+  // 无输入条：不占高度，渲染层也不会画
+  if (c.inputStyle === 'none') {
+    return {
+      barH: 0,
+      cardX: left,
+      cardW: Math.max(base * 4, width - left - right),
+      outer,
+      padIn,
+      inputH: 0,
+      lineHeight,
+      toolH: 0,
+      gap: 0,
+    }
+  }
 
   // 微信是单行横条，高度不跟随输入行数，取整条内一行文字的高度
   if (c.inputStyle === 'wechat') {
@@ -175,20 +191,16 @@ export function buildChatBlocks(
   const c = chatCfg(cfg)
   const base = Math.max(12, Math.round(c.fontSize))
   const metaSize = Math.max(MIN_META_SIZE, Math.round(base * 0.62))
-  // 昵称 / 时间 / 已读共用一行；三者都被关掉时这一行不占高度（见 hasMeta）
+  // 昵称 / 已读共用一行；时间已独立成系统块，不再占这一行
   const metaRowH = Math.round(metaSize * 1.7)
   const lineHeight = Math.round(base * c.lineHeightRatio)
   const gapAfter = Math.round(base * c.gapRatio)
-  const avatarCol = c.showAvatar ? c.avatarSize + Math.round(base * 0.25) : 0
+  const avatarCol = c.showAvatar ? c.avatarSize + Math.round(c.avatarGap) : 0
   const bubbleMaxW = Math.max(base * 3, Math.round(availW * c.bubbleMaxWidth) - avatarCol)
 
-  const out: ChatBlock[] = []
-  let prev: ChatMessage | null = null
-
-  for (let i = 0; i < material.messages.length; i++) {
-    const m = material.messages[i]
-    const isSystem = m.side === 'system'
-    // system 是时间/场景提示：比人物气泡小、居中、无气泡背景，类似微信时间戳
+  /** 量出一个块（人物气泡 / 系统提示）；头部高度由调用方按需补。 */
+  const measureBlock = (text: string, side: ChatSide, author: string): ChatBlock | null => {
+    const isSystem = side === 'system'
     const msgSize = isSystem ? Math.max(16, Math.round(base * 0.68)) : base
     const msgLineHeight = isSystem ? Math.round(msgSize * 1.4) : lineHeight
     // 系统消息没有头像、字号更小，内边距按字号比例缩放，小气泡才不会上下空一截
@@ -196,36 +208,17 @@ export function buildChatBlocks(
     const msgPadY = Math.round(c.bubblePadY * (msgSize / base))
     const maxBubbleW = isSystem ? Math.max(base * 4, Math.round(availW * 0.9)) : bubbleMaxW
     const maxTextW = Math.max(base * 2, maxBubbleW - msgPadX * 2)
-    const lines = measure(
-      m.text,
-      msgSize,
-      isSystem ? 400 : cfg.text.fontWeight,
-      maxTextW,
-      cfg,
-      metrics,
-    )
-    if (lines.length === 0) continue
+    const lines = measure(text, msgSize, isSystem ? 400 : cfg.text.fontWeight, maxTextW, cfg, metrics)
+    if (lines.length === 0) return null
 
     const bubbleW = Math.min(maxBubbleW, Math.ceil(longestLine(lines)) + msgPadX * 2)
     const bubbleH = lines.length * msgLineHeight + msgPadY * 2
     // 无气泡背景，靠块前/块后留白与人物消息拉开距离
     const gapBefore = isSystem ? Math.round(base * c.gapRatio * 1.2) : 0
     const blockGapAfter = isSystem ? Math.round(gapAfter * 1.6) : gapAfter
-
-    // 同一人连发时不重复昵称与时间，高度账也一起省掉
-    const sameAsPrev = prev !== null && prev.side === m.side && prev.author === m.author
-    const lastRead =
-      m.side === 'right' &&
-      m.read === true &&
-      !material.messages.slice(i + 1).some((x) => x.side === 'right')
-    let headHeight = isSystem ? 0 : sameAsPrev && !lastRead ? 0 : metaRowH
-    // 昵称、时间、已读全都不画时，这一行不占高度
-    const hasMeta = c.showName || (c.showTime && Boolean(m.time)) || (lastRead && c.showRead)
-    if (headHeight > 0 && !hasMeta) headHeight = 0
-
-    out.push({
-      side: m.side,
-      author: m.author,
+    return {
+      side,
+      author,
       lines,
       fontSize: msgSize,
       lineHeight: msgLineHeight,
@@ -233,15 +226,59 @@ export function buildChatBlocks(
       bubbleH,
       padX: msgPadX,
       padY: msgPadY,
-      headHeight,
+      headHeight: 0,
       metaSize,
       gapBefore,
       gapAfter: blockGapAfter,
-      height: gapBefore + headHeight + bubbleH + blockGapAfter,
-      time: headHeight > 0 && c.showTime ? m.time : '',
-      read: lastRead && c.showRead ? true : undefined,
-    })
+      height: gapBefore + bubbleH + blockGapAfter,
+    }
+  }
 
+  const out: ChatBlock[] = []
+  let prev: ChatMessage | null = null
+
+  for (let i = 0; i < material.messages.length; i++) {
+    const m = material.messages[i]
+
+    // system 是时间/场景提示：比人物气泡小、居中、单独成块
+    if (m.side === 'system') {
+      const block = measureBlock(m.text, 'system', '')
+      if (block) out.push(block)
+      prev = m
+      continue
+    }
+
+    // 同一人连发时不重复昵称与时间
+    const sameAsPrev = prev !== null && prev.side === m.side && prev.author === m.author
+    const lastRead =
+      m.side === 'right' &&
+      m.read === true &&
+      !material.messages.slice(i + 1).some((x) => x.side === 'right')
+    const showHead = !(sameAsPrev && !lastRead)
+
+    // 时间不再跟着气泡走，而是作为独立的系统提示居中显示；
+    // 只在会显示头部的位置插入，连发不重复。
+    if (c.showTime && m.time && showHead) {
+      const timeBlock = measureBlock(m.time, 'system', '')
+      if (timeBlock) out.push(timeBlock)
+    }
+
+    const block = measureBlock(m.text, m.side, m.author)
+    if (!block) {
+      prev = m
+      continue
+    }
+
+    // 昵称 / 已读行：两者都关时不占高度
+    let headHeight = showHead ? metaRowH : 0
+    const hasMeta = c.showName || (lastRead && c.showRead)
+    if (headHeight > 0 && !hasMeta) headHeight = 0
+    block.headHeight = headHeight
+    block.height = (block.gapBefore ?? 0) + headHeight + block.bubbleH + block.gapAfter
+    block.read = lastRead && c.showRead ? true : undefined
+    block.time = '' // 时间已拆成系统块，避免在头部重复画
+
+    out.push(block)
     prev = m
   }
 

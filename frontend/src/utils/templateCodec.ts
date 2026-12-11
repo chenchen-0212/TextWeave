@@ -238,6 +238,7 @@ export function sanitizeConfig(
 
   // 对话版式：与论坛一样只在本机模板与历史里保留，不进分享码
   const chat: StyleConfig['chat'] = {
+    mode: pick(ch.mode, ['wechat', 'qq'], d.chat.mode),
     padding: {
       top: int(cp.top, d.chat.padding.top, 0, 400),
       right: int(cp.right, d.chat.padding.right, 0, 400),
@@ -247,6 +248,8 @@ export function sanitizeConfig(
     fontSize: int(ch.fontSize, d.chat.fontSize, 12, 200),
     lineHeightRatio: num(ch.lineHeightRatio, d.chat.lineHeightRatio, 1.1, 2.5),
     bubbleRadius: int(ch.bubbleRadius, d.chat.bubbleRadius, 0, 200),
+    tailLength: int(ch.tailLength, d.chat.tailLength, 0, 150),
+    tailOffset: int(ch.tailOffset, d.chat.tailOffset, 0, 400),
     bubblePadX: int(ch.bubblePadX, d.chat.bubblePadX, 0, 200),
     bubblePadY: int(ch.bubblePadY, d.chat.bubblePadY, 0, 200),
     bubbleMaxWidth: num(ch.bubbleMaxWidth, d.chat.bubbleMaxWidth, 0.3, 0.95),
@@ -261,6 +264,8 @@ export function sanitizeConfig(
     systemOffsetX: int(ch.systemOffsetX, d.chat.systemOffsetX, -400, 400),
     showAvatar: bool(ch.showAvatar, d.chat.showAvatar),
     avatarSize: int(ch.avatarSize, d.chat.avatarSize, 24, 200),
+    avatarGap: int(ch.avatarGap, d.chat.avatarGap, 0, 200),
+    avatarAlign: pick(ch.avatarAlign, ['top', 'center', 'bottom'], d.chat.avatarAlign),
     showName: bool(ch.showName, d.chat.showName),
     showTime: bool(ch.showTime, d.chat.showTime),
     showRead: bool(ch.showRead, d.chat.showRead),
@@ -268,7 +273,7 @@ export function sanitizeConfig(
     showStatusBar: bool(ch.showStatusBar, d.chat.showStatusBar),
     showInputBar: bool(ch.showInputBar, d.chat.showInputBar),
     inputLines: int(ch.inputLines, d.chat.inputLines, 1, 4),
-    inputStyle: pick(ch.inputStyle, ['qq', 'wechat'], d.chat.inputStyle),
+    inputStyle: pick(ch.inputStyle, ['qq', 'wechat', 'none'], d.chat.inputStyle),
     inputState: pick(
       ch.inputState,
       ['focus', 'normal', 'disabled'],

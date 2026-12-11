@@ -815,12 +815,13 @@ export interface ChatBlock {
  */
 export type ChatInputState = 'focus' | 'normal' | 'disabled'
 
-/** 输入条外观：QQ 的浮动卡片 / 微信的单行横条 */
-export type ChatInputStyle = 'qq' | 'wechat'
+/** 输入条外观：QQ 的浮动卡片 / 微信的单行横条 / 无（不渲染输入条） */
+export type ChatInputStyle = 'qq' | 'wechat' | 'none'
 
 export const CHAT_INPUT_STYLES: ReadonlyArray<{ value: ChatInputStyle; label: string }> = [
   { value: 'qq', label: 'QQ 模式' },
   { value: 'wechat', label: '微信模式' },
+  { value: 'none', label: '无' },
 ]
 
 export const CHAT_INPUT_STATES: ReadonlyArray<{ value: ChatInputState; label: string }> = [
@@ -829,12 +830,36 @@ export const CHAT_INPUT_STATES: ReadonlyArray<{ value: ChatInputState; label: st
   { value: 'disabled', label: '不可发送' },
 ]
 
+/** 整体对话皮肤：微信（绿）/ QQ（蓝）。与「输入框样式」相互独立。 */
+export type ChatMode = 'wechat' | 'qq'
+
+export const CHAT_MODES: ReadonlyArray<{ value: ChatMode; label: string }> = [
+  { value: 'wechat', label: '微信' },
+  { value: 'qq', label: 'QQ' },
+]
+
+/** 头像相对气泡的垂直对齐：顶部 / 垂直居中 / 底部 */
+export type ChatAvatarAlign = 'top' | 'center' | 'bottom'
+
+export const CHAT_AVATAR_ALIGNS: ReadonlyArray<{ value: ChatAvatarAlign; label: string }> = [
+  { value: 'top', label: '顶部对齐' },
+  { value: 'center', label: '垂直居中' },
+  { value: 'bottom', label: '底部对齐' },
+]
+
+
 /** 对话形式的版式配置。颜色字段空串表示跟随浅色/暗色主题。 */
 export interface ChatConfig {
+  /** 整体皮肤：微信绿 / QQ 蓝，决定气泡与主色的默认值 */
+  mode: ChatMode
   padding: ForumPadding
   fontSize: number
   lineHeightRatio: number
   bubbleRadius: number
+  /** 气泡尾巴伸出长度（px），0 = 不画尾巴 */
+  tailLength: number
+  /** 尾巴中线距气泡顶部的距离（px） */
+  tailOffset: number
   bubblePadX: number
   bubblePadY: number
   /** 气泡最大宽度占可用宽的比例（0.3~0.95） */
@@ -853,6 +878,10 @@ export interface ChatConfig {
   systemOffsetX: number
   showAvatar: boolean
   avatarSize: number
+  /** 头像与气泡的水平间距（px） */
+  avatarGap: number
+  /** 头像相对气泡的垂直对齐 */
+  avatarAlign: ChatAvatarAlign
   showName: boolean
   showTime: boolean
   showRead: boolean
@@ -869,10 +898,13 @@ export interface ChatConfig {
 
 export function defaultChatConfig(): ChatConfig {
   return {
+    mode: 'qq',
     padding: defaultForumPadding(),
     fontSize: 44,
     lineHeightRatio: 1.45,
     bubbleRadius: 18,
+    tailLength: 12,
+    tailOffset: 22,
     bubblePadX: 24,
     bubblePadY: 18,
     bubbleMaxWidth: 0.72,
@@ -887,6 +919,8 @@ export function defaultChatConfig(): ChatConfig {
     systemOffsetX: 0,
     showAvatar: true,
     avatarSize: 84,
+    avatarGap: 11,
+    avatarAlign: 'top',
     showName: true,
     showTime: true,
     showRead: true,

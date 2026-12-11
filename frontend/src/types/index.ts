@@ -515,6 +515,8 @@ export interface OverlayTextItem extends OverlayItemBase {
   orientation: CoverTextOrientation
   fontSize: number
   fontWeight: number
+  /** 文字效果 */
+  effects: TextEffects
   color: string
   /** 底条颜色；空串表示无底条 */
   barColor: string
@@ -553,6 +555,7 @@ export function defaultOverlayTextItem(): OverlayTextItem {
     orientation: 'horizontal',
     fontSize: 34,
     fontWeight: 500,
+    effects: defaultTextEffects(),
     color: '#FFFFFF',
     barColor: '#000000',
     barAlpha: 0.45,
@@ -702,12 +705,26 @@ export function forumPageBg(tone: string, custom: string, theme: ForumTheme): st
 }
 
 /** 论坛形式的版式配置 */
+/** 文字效果（帖子标签/标题/引导元素共用） */
+export interface TextEffects {
+  bold: boolean
+  italic: boolean
+  underline: boolean
+  strike: boolean
+}
+
+export function defaultTextEffects(): TextEffects {
+  return { bold: false, italic: false, underline: false, strike: false }
+}
+
 export interface ForumConfig {
   padding: ForumPadding
   /** 标题字号（px） */
   titleFontSize: number
   /** 标题颜色；空串沿用正文文字颜色 */
   titleColor: string
+  /** 标题文字效果 */
+  titleEffects: TextEffects
   /** 标题上边距（字号倍数）；标题为空时整个标题块不占位置 */
   titleMarginTop: number
   /** 标题下边距（字号倍数） */
@@ -722,6 +739,8 @@ export interface ForumConfig {
   siteFontSize: number
   /** 页面标签颜色；空串跟随主题强调色 */
   siteColor: string
+  /** 页面标签文字效果（标签本身已加粗，效果不含粗体） */
+  siteEffects: TextEffects
   /** 页面标签左缩进（画布宽度的比例），只在页眉那一行内左右移动 */
   siteInset: number
   /** 正文文字颜色；空串表示跟随浅色/暗色主题 */
@@ -1481,6 +1500,7 @@ export function defaultConfig(): StyleConfig {
       padding: defaultForumPadding(),
       titleFontSize: 60,
       titleColor: '',
+      titleEffects: defaultTextEffects(),
       titleMarginTop: 0,
       titleMarginBottom: 0.7,
       defaultSite: '小说',
@@ -1488,6 +1508,7 @@ export function defaultConfig(): StyleConfig {
       defaultAvatarPath: '',
       siteFontSize: 38,
       siteColor: '',
+      siteEffects: defaultTextEffects(),
       siteInset: 0.05,
       textColor: '',
       backgroundTone: DEFAULT_FORUM_BG,

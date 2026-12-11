@@ -7,6 +7,7 @@ import type {
   CoverIntrusion,
   CoverSet,
   CoverTextElement,
+  TextEffects,
   GradientMask,
   MaskConfig,
   MaskType,
@@ -223,6 +224,7 @@ export function sanitizeConfig(
     // 标题/标签字号是绝对像素；边距仍是正文字号的倍数
     titleFontSize: int(fo.titleFontSize, d.forum.titleFontSize, 12, 400),
     titleColor: color(fo.titleColor, ''),
+    titleEffects: sanitizeTextEffects(fo.titleEffects),
     titleMarginTop: num(fo.titleMarginTop, d.forum.titleMarginTop, 0, 3),
     titleMarginBottom: num(fo.titleMarginBottom, d.forum.titleMarginBottom, 0, 3),
     defaultSite: str(fo.defaultSite, d.forum.defaultSite, 20),
@@ -231,6 +233,7 @@ export function sanitizeConfig(
     defaultAvatarPath: keepPaths ? str(fo.defaultAvatarPath, '', 500) : '',
     siteFontSize: int(fo.siteFontSize, d.forum.siteFontSize, 8, 100),
     siteColor: color(fo.siteColor, ''),
+    siteEffects: sanitizeTextEffects(fo.siteEffects),
     siteInset: num(fo.siteInset, d.forum.siteInset, 0, 0.9),
     // 空串表示跟随主题；只接受完整十六进制颜色
     textColor: color(fo.textColor, ''),
@@ -527,6 +530,16 @@ function overlayId(rawId: unknown): string {
  * 图片路径是本机资源：只在处理本机数据时保留，外部导入一律剥离，
  * 剥离后 path 为空的图片元素视为无效整条丢弃（渲染无意义）。
  */
+function sanitizeTextEffects(raw: unknown): TextEffects {
+  const e = obj(raw)
+  return {
+    bold: bool(e.bold, false),
+    italic: bool(e.italic, false),
+    underline: bool(e.underline, false),
+    strike: bool(e.strike, false),
+  }
+}
+
 function sanitizeOverlay(raw: unknown, keepPaths: boolean): StyleConfig['overlay'] {
   const o = obj(raw)
   const list = Array.isArray(o.items) ? o.items : []
@@ -557,6 +570,7 @@ function sanitizeOverlay(raw: unknown, keepPaths: boolean): StyleConfig['overlay
         ),
         fontSize: int(it.fontSize, 34, 10, 200),
         fontWeight: pick(it.fontWeight, [300, 400, 500, 700] as const, 500),
+        effects: sanitizeTextEffects(it.effects),
         color: color(it.color, '#FFFFFF'),
         barColor: bar,
         barAlpha: num(it.barAlpha, 0.45, 0, 1),

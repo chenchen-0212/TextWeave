@@ -1,8 +1,8 @@
 import type { ForumBlock, ForumTheme, Geometry, Page, StyleConfig } from '../types'
-import { DEFAULT_FORUM_BG, forumPageBg } from '../types'
+import { DEFAULT_FORUM_BG, defaultTextEffects, forumPageBg } from '../types'
 import { withAlpha } from '../utils/color'
 import type { BackgroundSource } from './CanvasRenderer'
-import { applyFont } from './textPainter'
+import { applyFont, drawTextDecorations } from './textPainter'
 import { forumFrame } from '../core/formLayout'
 import { drawBackground } from './background'
 
@@ -187,18 +187,24 @@ function drawTopBar(
   site: string,
   palette: ForumPalette,
 ): void {
+  const effects = cfg.forum?.siteEffects ?? defaultTextEffects()
+  const size = cfg.forum?.siteFontSize ?? 38
   applyFont(
     ctx,
     cfg.text.fontFamily,
-    cfg.forum?.siteFontSize ?? 38,
+    size,
     700,
     cfg.forum?.siteColor || palette.accent,
     cfg.text.letterSpacing,
+    effects,
   )
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   // 空标签不画文字，页眉分隔线保留
-  ctx.fillText(site, labelInset, topBar / 2)
+  if (site) {
+    ctx.fillText(site, labelInset, topBar / 2)
+    drawTextDecorations(ctx, site, labelInset, topBar / 2, size, effects, 'middle')
+  }
   line(ctx, topBar, 0, cfg.canvas.width, palette.divider, 1.5)
 }
 
@@ -305,7 +311,8 @@ export function drawForumPage(
         drawHeader(ctx, block, x, top, maxW, cfg, author, palette, palette.text, avatar)
         break
 
-      case 'title':
+      case 'title': {
+        const effects = cfg.forum?.titleEffects ?? defaultTextEffects()
         applyFont(
           ctx,
           cfg.text.fontFamily,
@@ -313,10 +320,19 @@ export function drawForumPage(
           block.fontWeight,
           cfg.forum?.titleColor || palette.text,
           cfg.text.letterSpacing,
+          effects,
         )
         // headHeight 是标题上边距，首行从这里往下画
-        drawLines(ctx, block.lines, x, top + block.headHeight, block.lineHeight)
+        let ty = top + block.headHeight
+        for (const l of block.lines) {
+          if (l.text) {
+            ctx.fillText(l.text, x, ty)
+            drawTextDecorations(ctx, l.text, x, ty, block.fontSize, effects, 'top')
+          }
+          ty += block.lineHeight
+        }
         break
+      }
 
       case 'post':
         applyFont(

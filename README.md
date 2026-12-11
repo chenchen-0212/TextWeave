@@ -143,9 +143,9 @@ TextWeave 落在两者的交集上：**分段分页引擎 + 背景图叠字渲�
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows x64 | `TextWeave-0.8.3-windows-amd64-portable.exe` | 便携版，双击即用，无需安装 |
-| Windows x64 | `TextWeave-0.8.3-windows-amd64-setup.exe` | NSIS 安装包 |
-| macOS | `TextWeave-0.8.3-macos-universal.dmg` | 拖拽安装，兼容 Apple Silicon 与 Intel |
+| Windows x64 | `TextWeave-0.8.4-windows-amd64-portable.exe` | 便携版，双击即用，无需安装 |
+| Windows x64 | `TextWeave-0.8.4-windows-amd64-setup.exe` | NSIS 安装包 |
+| macOS | `TextWeave-0.8.4-macos-universal.dmg` | 拖拽安装，兼容 Apple Silicon 与 Intel |
 
 **运行要求**：
 

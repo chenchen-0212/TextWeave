@@ -82,6 +82,30 @@ function kindLabel(kind: string): string {
           "
         />
         <ParamField
+          label="粗体"
+          type="check"
+          :modelValue="item.effects.bold"
+          @update:modelValue="(v) => (item.effects.bold = Boolean(v))"
+        />
+        <ParamField
+          label="斜体"
+          type="check"
+          :modelValue="item.effects.italic"
+          @update:modelValue="(v) => (item.effects.italic = Boolean(v))"
+        />
+        <ParamField
+          label="下划线"
+          type="check"
+          :modelValue="item.effects.underline"
+          @update:modelValue="(v) => (item.effects.underline = Boolean(v))"
+        />
+        <ParamField
+          label="删除线"
+          type="check"
+          :modelValue="item.effects.strike"
+          @update:modelValue="(v) => (item.effects.strike = Boolean(v))"
+        />
+        <ParamField
           label="文字颜色"
           type="color"
           :modelValue="item.color"

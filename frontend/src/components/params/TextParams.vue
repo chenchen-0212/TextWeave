@@ -242,6 +242,30 @@ const appliedHint = computed(() => {
           </div>
         </div>
         <ParamField
+          label="标题粗体"
+          type="check"
+          :modelValue="cfg.forum.titleEffects.bold"
+          @update:modelValue="(v) => (cfg.forum.titleEffects.bold = Boolean(v))"
+        />
+        <ParamField
+          label="标题斜体"
+          type="check"
+          :modelValue="cfg.forum.titleEffects.italic"
+          @update:modelValue="(v) => (cfg.forum.titleEffects.italic = Boolean(v))"
+        />
+        <ParamField
+          label="标题下划线"
+          type="check"
+          :modelValue="cfg.forum.titleEffects.underline"
+          @update:modelValue="(v) => (cfg.forum.titleEffects.underline = Boolean(v))"
+        />
+        <ParamField
+          label="标题删除线"
+          type="check"
+          :modelValue="cfg.forum.titleEffects.strike"
+          @update:modelValue="(v) => (cfg.forum.titleEffects.strike = Boolean(v))"
+        />
+        <ParamField
           label="标题上边距"
           :modelValue="cfg.forum.titleMarginTop"
           :min="0"
@@ -289,6 +313,24 @@ const appliedHint = computed(() => {
           </button>
         </div>
       </div>
+      <ParamField
+        label="标签斜体"
+        type="check"
+        :modelValue="cfg.forum.siteEffects.italic"
+        @update:modelValue="(v) => (cfg.forum.siteEffects.italic = Boolean(v))"
+      />
+      <ParamField
+        label="标签下划线"
+        type="check"
+        :modelValue="cfg.forum.siteEffects.underline"
+        @update:modelValue="(v) => (cfg.forum.siteEffects.underline = Boolean(v))"
+      />
+      <ParamField
+        label="标签删除线"
+        type="check"
+        :modelValue="cfg.forum.siteEffects.strike"
+        @update:modelValue="(v) => (cfg.forum.siteEffects.strike = Boolean(v))"
+      />
       <ParamField
         label="标签左右位置"
         :modelValue="cfg.forum.siteInset * 100"

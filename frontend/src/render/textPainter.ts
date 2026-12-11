@@ -8,6 +8,7 @@ import type {
   MaskConfig,
   Page,
   StyleConfig,
+  TextEffects,
 } from '../types'
 import { toGraphemes } from '../core/graphemes'
 import { setLetterSpacing } from '../core/FontMetrics'
@@ -38,12 +39,53 @@ export function applyFont(
   weight: number,
   color: string,
   letterSpacing: number,
+  effects?: TextEffects,
 ): void {
-  ctx.font = `${weight} ${size}px ${quote(family)}`
+  const w = effects?.bold ? 700 : weight
+  const style = effects?.italic ? 'italic ' : ''
+  ctx.font = `${style}${w} ${size}px ${quote(family)}`
   ctx.fillStyle = color
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   setLetterSpacing(ctx, letterSpacing)
+}
+
+/**
+ * 画下划线 / 删除线。基准位置按 textBaseline 的 top / middle 区分。
+ * 颜色复用当前 fillStyle。
+ */
+export function drawTextDecorations(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  fontSize: number,
+  effects: TextEffects,
+  baseline: 'top' | 'middle',
+): void {
+  if (!text || (!effects.underline && !effects.strike)) return
+  const width = ctx.measureText(text).width
+  const align = ctx.textAlign
+  const startX = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x
+  const underlineY = baseline === 'top' ? y + fontSize * 0.95 : y + fontSize * 0.38
+  const strikeY = baseline === 'top' ? y + fontSize * 0.55 : y - fontSize * 0.02
+
+  ctx.save()
+  ctx.strokeStyle = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#000000'
+  ctx.lineWidth = Math.max(1, fontSize * 0.06)
+  if (effects.underline) {
+    ctx.beginPath()
+    ctx.moveTo(startX, underlineY)
+    ctx.lineTo(startX + width, underlineY)
+    ctx.stroke()
+  }
+  if (effects.strike) {
+    ctx.beginPath()
+    ctx.moveTo(startX, strikeY)
+    ctx.lineTo(startX + width, strikeY)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 function quote(family: string): string {

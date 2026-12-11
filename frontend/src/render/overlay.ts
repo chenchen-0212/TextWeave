@@ -1,6 +1,8 @@
 import type { OverlayItem, Page, StyleConfig } from '../types'
+import { defaultTextEffects } from '../types'
 import type { BackgroundSource } from './CanvasRenderer'
 import { toGraphemes } from '../core/graphemes'
+import { drawTextDecorations } from './textPainter'
 
 /**
  * 引导元素图层绘制（建议项 N-03）。
@@ -77,9 +79,12 @@ function drawTextItem(
 
   const orientation = item.orientation ?? 'horizontal'
   const vertical = orientation === 'vertical' || orientation === 'vertical-reverse'
+  const effects = item.effects ?? defaultTextEffects()
 
   ctx.save()
-  ctx.font = `${item.fontWeight} ${item.fontSize}px ${cfg.text.fontFamily || 'sans-serif'}`
+  const weight = effects.bold ? 700 : item.fontWeight
+  const style = effects.italic ? 'italic ' : ''
+  ctx.font = `${style}${weight} ${item.fontSize}px ${cfg.text.fontFamily || 'sans-serif'}`
   ctx.textBaseline = 'middle'
 
   const lineH = item.fontSize * 1.3
@@ -123,6 +128,15 @@ function drawTextItem(
   } else {
     ctx.textAlign = 'left'
     ctx.fillText(drawText, x + item.fontSize * BAR_PAD_X, y + barH / 2)
+    drawTextDecorations(
+      ctx,
+      drawText,
+      x + item.fontSize * BAR_PAD_X,
+      y + barH / 2,
+      item.fontSize,
+      effects,
+      'middle',
+    )
   }
   ctx.restore()
 }

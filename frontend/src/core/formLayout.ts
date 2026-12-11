@@ -81,21 +81,26 @@ export function buildForumBlocks(
     })
   }
 
-  // 标题字号是绝对像素，与正文字号互不牵连
+  // 标题字号是绝对像素，与正文字号互不牵连；多个标题按顺序上下排列
   const titleSize = cfg.forum?.titleFontSize ?? 60
-  const titleLines = measure(material.title, titleSize, 700, availW, cfg, metrics)
   const titleLH = Math.round(titleSize * 1.35)
-  // 标题允许为空：整块不生成，连边距一起省掉，正文直接接在发帖信息下面
-  if (titleLines.length > 0) {
-    // 上下边距按字号倍数算，headHeight 承载上边距供渲染层偏移首行
-    const marginTop = Math.round(base * (cfg.forum?.titleMarginTop ?? 0))
-    const marginBottom = Math.round(base * (cfg.forum?.titleMarginBottom ?? ROLE_GAP.title))
+  // 上下边距按字号倍数算，headHeight 承载上边距供渲染层偏移首行
+  const marginTop = Math.round(base * (cfg.forum?.titleMarginTop ?? 0))
+  const marginBottom = Math.round(base * (cfg.forum?.titleMarginBottom ?? ROLE_GAP.title))
+  const titleGap = Math.round(base * (cfg.forum?.titleGap ?? 0.3))
+  // 空标题不生成块，也不吃掉间距；先过滤，末块才能正确拿到下边距
+  const titles = (material.titles ?? []).filter((t) => t.trim())
+  for (let i = 0; i < titles.length; i++) {
+    const titleLines = measure(titles[i], titleSize, 700, availW, cfg, metrics)
+    if (titleLines.length === 0) continue
+    const headHeight = i === 0 ? marginTop : titleGap
+    const bottom = i === titles.length - 1 ? marginBottom : 0
     out.push({
       role: 'title',
       lines: titleLines,
       lineHeight: titleLH,
-      headHeight: marginTop,
-      height: marginTop + titleLines.length * titleLH + marginBottom,
+      headHeight,
+      height: headHeight + titleLines.length * titleLH + bottom,
       fontSize: titleSize,
       fontWeight: 700,
     })

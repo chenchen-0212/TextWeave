@@ -146,6 +146,11 @@ function main() {
     assert.ok(!p.includes('不应该出现的细节'))
   })
 
+  check('提示词要求模型输出标题数组', () => {
+    assert.ok(buildForumPrompt('冲突型').includes('"titles"'))
+    assert.ok(buildForumPrompt(ORIGINAL_STYLE).includes('"titles"'))
+  })
+
   check('新风格 hint 与细节能同时生效', () => {
     const p = buildForumPrompt('后悔型', '物件：她留下的钥匙')
     assert.ok(p.includes('# 表达侧重'))

@@ -227,6 +227,7 @@ export function sanitizeConfig(
     titleEffects: sanitizeTextEffects(fo.titleEffects),
     titleMarginTop: num(fo.titleMarginTop, d.forum.titleMarginTop, 0, 3),
     titleMarginBottom: num(fo.titleMarginBottom, d.forum.titleMarginBottom, 0, 3),
+    titleGap: num(fo.titleGap, d.forum.titleGap, 0, 3),
     defaultSite: str(fo.defaultSite, d.forum.defaultSite, 20),
     defaultAuthor: str(fo.defaultAuthor, d.forum.defaultAuthor, 30),
     // 头像路径是本机资源：只在本机模板/配置里保留，分享码与外部导入剥离

@@ -359,7 +359,7 @@ export const useAIStore = defineStore('ai', () => {
       app.recordForumGeneration(style, material)
       recordLog({
         kind: 'forum',
-        title: material.title,
+        title: material.titles[0] ?? '',
         style,
         site: material.site,
         endpoint: config.llm.baseUrl,

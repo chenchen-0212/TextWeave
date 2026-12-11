@@ -768,12 +768,18 @@ function testForumLayout() {
   const parsed = forumMaterial.parseForumMaterial(
     '```json\n{"title":"标题","post":"主帖","updates":[{"content":"补充"}],"comments":[{"type":"共情型","content":"评论"}]}\n```',
   )
-  check('代码围栏包裹的 JSON 能解析', parsed.title === '标题' && parsed.comments.length === 1)
+  check('代码围栏包裹的 JSON 能解析', parsed.titles[0] === '标题' && parsed.comments.length === 1)
 
   const wrapped = forumMaterial.parseForumMaterial(
     '说明如下：\n{"title":"标题","post":"主帖","updates":[],"comments":[]}\n以上。',
   )
-  check('JSON 前后夹说明也能截取', wrapped.title === '标题' && wrapped.comments.length === 0)
+  check('JSON 前后夹说明也能截取', wrapped.titles[0] === '标题' && wrapped.comments.length === 0)
+
+  const legacyTitle = forumMaterial.parseForumMaterial('{"title":"旧标题","post":"正文"}')
+  check(
+    '旧的单标题材料兼容',
+    legacyTitle.titles.length === 1 && legacyTitle.titles[0] === '旧标题',
+  )
 
   const pinned = forumMaterial.parseForumMaterial(
     '{"title":"标题","post":"模型擅自改写的正文","comments":[{"content":"书评"}]}',
@@ -821,7 +827,7 @@ function testForumLayout() {
   const cfg = defaultConfig()
   cfg.text.fontSize = 48
   const material = {
-    title: '我妈一直偏心姐姐，直到我发现了那个秘密',
+    titles: ['我妈一直偏心姐姐，直到我发现了那个秘密'],
     post: '三年前的那个晚上，我站在家门口，听见屋里传来笑声。'.repeat(60),
     comments: [
       { type: '共情型', content: '看得我心里发堵，抱抱你。' },
@@ -832,6 +838,27 @@ function testForumLayout() {
   const out = formLayout.buildForumLayout(material, cfg, makeMetrics())
   const forumPages = out.pages.filter((p) => p.kind === 'forum')
   check('长帖子会分到多页', forumPages.length > 1, `${forumPages.length} 页`)
+
+  const multiCfg = defaultConfig()
+  multiCfg.text.fontSize = 48
+  multiCfg.forum.titleGap = 0.5
+  const multiOut = formLayout.buildForumLayout(
+    forumMaterial.parseForumMaterial('{"titles":["标题一","标题二","标题三"],"post":"正文"}'),
+    multiCfg,
+    makeMetrics(),
+  )
+  const titleBlocks = multiOut.pages
+    .filter((p) => p.kind === 'forum')
+    .flatMap((p) => p.forumBlocks)
+    .filter((b) => b.role === 'title')
+  check('三个标题各占一个块', titleBlocks.length === 3, `${titleBlocks.length} 个标题块`)
+  check(
+    '标题间距只作用于标题之间',
+    titleBlocks[0]?.headHeight === 0 &&
+      titleBlocks[1]?.headHeight === 24 &&
+      titleBlocks[2]?.headHeight === 24,
+    titleBlocks.map((b) => b.headHeight).join('/'),
+  )
 
   const overflow = forumPages.filter((p) => {
     const h = p.forumBlocks.reduce((sum, b) => sum + b.height, 0)

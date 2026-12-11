@@ -8,6 +8,7 @@ import * as api from '../backend/api'
 import ModalDialog from './ModalDialog.vue'
 import { defaultForumBackground } from '../types'
 import type { ForumMaterial } from '../types'
+import { normalizeTitles } from '../utils/forumMaterial'
 
 const props = defineProps<{ styleName: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -15,7 +16,7 @@ const store = useAppStore()
 const ai = useAIStore()
 const reviewLoading = ref(false)
 /** 保存前记下原标题，用来匹配生成日志（用户可能改过标题） */
-const originalTitle = store.forumMaterials[props.styleName]?.title ?? ''
+const originalTitle = store.forumMaterials[props.styleName]?.titles?.[0] ?? ''
 
 function clone(m: ForumMaterial | undefined): ForumMaterial {
   const src: ForumMaterial = m ?? {
@@ -24,11 +25,13 @@ function clone(m: ForumMaterial | undefined): ForumMaterial {
     background: defaultForumBackground(),
     author: store.cfg.forum.defaultAuthor ?? '匿名用户',
     avatarPath: store.cfg.forum.defaultAvatarPath ?? '',
-    title: '',
+    titles: [],
     post: '',
     comments: [],
   }
   const out = JSON.parse(JSON.stringify(src)) as ForumMaterial
+  // 兼容旧材料：只有 title 字符串时按单行标题导入
+  if (!Array.isArray(out.titles)) out.titles = normalizeTitles(out)
   out.background = { ...defaultForumBackground(), ...(out.background ?? {}) }
   return out
 }
@@ -43,7 +46,7 @@ let commitTimer: number | undefined
 let lastCommittedKey = ''
 
 function buildMaterial(): ForumMaterial | null {
-  const title = draft.title.trim()
+  const titles = draft.titles.map((t) => t.trim().slice(0, 120)).filter(Boolean).slice(0, 10)
   const post = draft.post.trim()
   if (!post) return null
   return {
@@ -53,7 +56,7 @@ function buildMaterial(): ForumMaterial | null {
     // 空昵称是合法值：渲染层据此隐藏整个发帖人一行
     author: draft.author.trim().slice(0, 30),
     avatarPath: draft.avatarPath,
-    title,
+    titles,
     post,
     comments: draft.comments
       .filter((c) => c.content.trim())
@@ -86,8 +89,8 @@ function closeDialog(): void {
   if (material) {
     // 关闭时统一写入历史与 AI 日志，避免边打字边写文件
     store.updateForumHistory(props.styleName, material)
-    ai.updateForumLogReviews(props.styleName, material.title, material.comments)
-    if (originalTitle && originalTitle !== material.title) {
+    ai.updateForumLogReviews(props.styleName, material.titles[0] ?? '', material.comments)
+    if (originalTitle && originalTitle !== (material.titles[0] ?? '')) {
       ai.updateForumLogReviews(props.styleName, originalTitle, material.comments)
     }
   }
@@ -182,7 +185,7 @@ function removeComment(i: number): void {
 /** 书评默认不生成，由用户在这里按需生成；结果先落草稿，保存时才提交。 */
 async function generateReviews(): Promise<void> {
   if (reviewLoading.value) return
-  const title = draft.title.trim()
+  const title = draft.titles.map((t) => t.trim()).filter(Boolean).join('\n')
   const post = draft.post.trim()
   if (!post) {
     store.notify('先填写主帖正文', 'error')
@@ -328,16 +331,18 @@ async function generateReviews(): Promise<void> {
         </div>
       </div>
 
-      <div class="field">
+      <div class="field relative_position">
         <div class="field-label">帖子标题</div>
         <div class="field-control">
-          <input
-            :value="draft.title"
-            type="text"
-            maxlength="120"
-            @input="draft.title = ($event.target as HTMLInputElement).value"
-          />
+          <textarea
+            :value="draft.titles.join('\n')"
+            rows="3"
+            spellcheck="false"
+            placeholder="一行一个标题，可填多个"
+            @input="draft.titles = ($event.target as HTMLTextAreaElement).value.split('\n')"
+          ></textarea>
         </div>
+        <div class="field-hint abs_position">一行一个标题，多个标题按顺序显示在帖子上（最多 10 个）。</div>
       </div>
 
       <div class="field">
@@ -408,6 +413,17 @@ async function generateReviews(): Promise<void> {
 </template>
 
 <style scoped>
+.relative_position{
+  position: relative;
+  padding-bottom: 10px;
+}
+
+.abs_position{
+  position: absolute;
+  bottom: -17px;
+  left: 0;
+}
+
 .sub-head {
   display: flex;
   align-items: center;

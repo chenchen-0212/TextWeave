@@ -9,6 +9,7 @@ import { defaultForumBackground } from '../types'
  */
 
 const MAX_TITLE = 120
+const MAX_TITLES = 10
 const MAX_POST = 8000
 const MAX_COMMENT = 1000
 const MAX_COMMENTS = 30
@@ -71,6 +72,23 @@ function num(v: unknown, fallback: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n))
 }
 
+/**
+ * 标题列表：新模型返回 titles 数组，旧数据只有 title 字符串。
+ * 两者都归一成字符串数组，空标题丢弃，数量设上限防止模型刷屏。
+ */
+export function normalizeTitles(raw: unknown): string[] {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const list = Array.isArray(o.titles)
+    ? o.titles
+    : typeof o.title === 'string'
+      ? [o.title]
+      : []
+  return list
+    .map((t) => str(t, MAX_TITLE))
+    .filter((t) => t.length > 0)
+    .slice(0, MAX_TITLES)
+}
+
 /** 书评数组净化：保留昵称 + 正文，旧 type/updates 字段忽略。 */
 function normalizeComments(raw: unknown): ForumComment[] {
   return (Array.isArray(raw) ? raw : [])
@@ -116,7 +134,7 @@ export function normalizeForumMaterial(
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
 
-  const title = str(o.title, MAX_TITLE)
+  const titles = normalizeTitles(o)
   // 传了 postFallback 就强制用传入正文（原文模式），不接受模型自己改写的 post
   const rawPost = postFallback.trim()
     ? postFallback.trim().slice(0, MAX_POST)
@@ -137,7 +155,7 @@ export function normalizeForumMaterial(
     // 空昵称是合法值：渲染层据此隐藏整个发帖人一行
     author: str(o.author, 30),
     avatarPath: str(o.avatarPath, 500),
-    title,
+    titles,
     post,
     comments,
   }
@@ -195,5 +213,5 @@ export function parseForumReviews(raw: string): ForumComment[] {
 /** 论坛材料的可读字数（标题 + 主帖 + 书评），用于左侧统计。 */
 export function forumCharCount(m: ForumMaterial | null): number {
   if (!m) return 0
-  return [m.title, m.post, ...m.comments.map((c) => c.content)].join('').length
+  return [...m.titles, m.post, ...m.comments.map((c) => c.content)].join('').length
 }

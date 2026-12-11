@@ -729,6 +729,8 @@ export interface ForumConfig {
   titleMarginTop: number
   /** 标题下边距（字号倍数） */
   titleMarginBottom: number
+  /** 多个标题之间的间距（字号倍数）；只有一个标题时不生效 */
+  titleGap: number
   /** 新建帖子材料的默认页面标签；编辑器里「设为默认」写入，随配置持久化 */
   defaultSite: string
   /** 新建帖子材料的默认发帖人昵称；空串表示不显示发帖人一行 */
@@ -793,7 +795,8 @@ export interface ForumMaterial {
   author: string
   /** 发帖人头像的本机图片路径；空串表示用昵称首字兜底 */
   avatarPath: string
-  title: string
+  /** 标题列表：按顺序上下排列，空标题不占位置；旧材料的单个 title 会归一化成 [title] */
+  titles: string[]
   post: string
   comments: ForumComment[]
 }
@@ -1503,6 +1506,7 @@ export function defaultConfig(): StyleConfig {
       titleEffects: defaultTextEffects(),
       titleMarginTop: 0,
       titleMarginBottom: 0.7,
+      titleGap: 0.3,
       defaultSite: '小说',
       defaultAuthor: '匿名用户',
       defaultAvatarPath: '',

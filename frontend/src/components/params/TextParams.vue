@@ -213,7 +213,7 @@ const appliedHint = computed(() => {
         unit="px"
         @update:modelValue="(v) => (cfg.forum.padding.left = Number(v))"
       />
-      <template v-if="store.forumMaterial?.title.trim()">
+      <template v-if="store.forumMaterial?.titles?.some((t) => t.trim())">
         <ParamField
           label="标题字号"
           :modelValue="cfg.forum.titleFontSize"
@@ -285,6 +285,16 @@ const appliedHint = computed(() => {
           unit="字"
           @update:modelValue="(v) => (cfg.forum.titleMarginBottom = Number(v))"
         />
+        <ParamField
+          label="标题间距"
+          :modelValue="cfg.forum.titleGap"
+          :min="0"
+          :max="3"
+          :step="0.1"
+          :decimals="1"
+          unit="字"
+          @update:modelValue="(v) => (cfg.forum.titleGap = Number(v))"
+        />
       </template>
       <ParamField
         label="标签字号"
@@ -355,6 +365,7 @@ const appliedHint = computed(() => {
       论坛页：字号、行高、段距、字重、字间距、首行缩进、上下左右边距与孤寡行保护都直接生效；
       正文背景图在「编辑内容」里选择，填充与滤镜在右侧「正文背景图」区调整。
       边距只作用于正文，不移动左上角页面标签；首行缩进 0 即不缩进，标题边距仅标题非空时生效。
+      多个标题时按「标题间距」上下排列，只有一个标题时该间距不生效。
       正文颜色只作用于主帖正文；标题、标签各有独立颜色，未自定义时跟随主题。
     </div>
     <div v-else-if="isChat" class="field-hint">

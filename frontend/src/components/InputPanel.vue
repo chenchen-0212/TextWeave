@@ -269,7 +269,7 @@ const pageHint = computed(() => {
 
         <div class="forum-summary">
           <template v-if="store.forumMaterial">
-            <div class="forum-title">{{ store.forumMaterial.title }}</div>
+            <div class="forum-title">{{ store.forumMaterial.titles.join(' · ') }}</div>
             <div class="forum-meta">
               {{
                 store.forumMaterial.comments.length > 0

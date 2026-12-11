@@ -33,7 +33,9 @@ function latestOf(entries: HistEntry[], form: HistForm): HistEntry | null {
 
 function groupTitle(entries: HistEntry[]): string {
   const forum = latestOf(entries, 'forum')
-  if (forum?.forum?.title) return forum.forum.title
+  const fm = forum?.forum as { titles?: string[]; title?: string } | undefined
+  const forumTitle = fm?.titles?.[0] ?? fm?.title
+  if (forumTitle) return forumTitle
   const chat = latestOf(entries, 'chat')
   if (chat?.chat?.title) return chat.chat.title
   const text = latestOf(entries, 'text')

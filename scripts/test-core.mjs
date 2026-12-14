@@ -34,8 +34,11 @@ function compile() {
     'src/core/layout.ts',
     'src/core/formLayout.ts',
     'src/core/chatLayout.ts',
+    'src/core/qaLayout.ts',
     'src/utils/forumMaterial.ts',
     'src/utils/chatMaterial.ts',
+    'src/utils/qaMaterial.ts',
+    'src/utils/qaPrompt.ts',
     'src/core/pageCanvas.ts',
     'src/core/lineBreaker.ts',
     'src/core/prohibition.ts',
@@ -101,6 +104,8 @@ function load() {
     masks: requireFromOut('./render/masks.js'),
     formLayout: requireFromOut('./core/formLayout.js'),
     chatLayout: requireFromOut('./core/chatLayout.js'),
+    qaLayout: requireFromOut('./core/qaLayout.js'),
+    qaMaterial: requireFromOut('./utils/qaMaterial.js'),
     forumMaterial: requireFromOut('./utils/forumMaterial.js'),
     chatMaterial: requireFromOut('./utils/chatMaterial.js'),
   }
@@ -190,7 +195,7 @@ function check(name, condition, detail) {
   }
 }
 
-const { layout, lineBreaker, prohibition, types, pageCanvas, masks, formLayout, chatLayout, forumMaterial, chatMaterial } = (compile(), load())
+const { layout, lineBreaker, prohibition, types, pageCanvas, masks, formLayout, chatLayout, qaLayout, forumMaterial, chatMaterial, qaMaterial } = (compile(), load())
 const { buildLayout, computeGeometry, layoutCoverTextBoxes, MIN_FONT_SIZE } = layout
 const { defaultConfig, defaultCoverText, CANVAS_MIN_PX, CANVAS_MAX_PX } = types
 const { pageCanvasSize, resolveCoverCanvas, unitFactor, DPI } = pageCanvas
@@ -1073,6 +1078,63 @@ function testChatLayout() {
   check('关闭输入条后不占高度', frameNo.inputBar === 0 && frameNo.geo.availH > frameOne.geo.availH)
 }
 
+
+function testQaLayout() {
+  console.log('\nK. 问答体：单页构型、自动缩字号、材料解析')
+
+  const cfg = types.defaultConfig()
+  cfg.canvas.width = 704
+  cfg.canvas.height = 1566
+  const m = makeMetrics()
+
+  const mat = types.defaultQaMaterial()
+  const out = qaLayout.buildQaLayout(mat, cfg, m)
+  const qpages = out.pages.filter((p) => p.kind === 'qa')
+  check('问答输出永远只有一页问答页', qpages.length === 1, String(qpages.length))
+  check('默认文案不触发缩字号', out.fontSize === cfg.qa.bodyFontSize, String(out.fontSize))
+  check('默认文案不裁行', qpages[0].qa.droppedLines === 0, String(qpages[0].qa.droppedLines))
+  check('页面上带着材料快照（渲染层不读 store）', qpages[0].qaMaterial === mat)
+
+  const longBody = { ...mat, body: '这是一句很长很长的句子用来占位。'.repeat(160) }
+  const out2 = qaLayout.buildQaLayout(longBody, cfg, m)
+  const qa2 = out2.pages.filter((p) => p.kind === 'qa')[0]
+  check('超长正文会缩字号', out2.fontSize < cfg.qa.bodyFontSize, String(out2.fontSize))
+  check('字号不会低于配置的下限', out2.fontSize >= cfg.qa.minBodyFontSize, String(out2.fontSize))
+  check('缩到下限仍放不下时裁行', qa2.qa.droppedLines > 0, String(qa2.qa.droppedLines))
+  check('裁行会留下可读提示', /未显示/.test(out2.message), out2.message)
+
+  const none = qaLayout.buildQaLayout(null, cfg, m)
+  check('没有材料时不产出问答页', none.pages.filter((p) => p.kind === 'qa').length === 0)
+  check('没有材料时有提示文案', none.message.length > 0)
+
+  // 9:16 正文区更矮：仍然一页，字号只会更小或相等
+  const cfg916 = types.defaultConfig()
+  cfg916.canvas.width = 704
+  cfg916.canvas.height = 1566 * (1920 / 2400)
+  const short = qaLayout.buildQaLayout(mat, cfg916, m)
+  check('9:16 画布仍只出一页问答', short.pages.filter((p) => p.kind === 'qa').length === 1)
+  check('9:16 下正文字号不大于 9:20', short.fontSize <= out.fontSize, short.fontSize + ' vs ' + out.fontSize)
+
+  // 材料解析：数字清洗、原文兜底
+  const parsed = qaMaterial.parseQaMaterial(
+    JSON.stringify({ title: '标题', answers: '1.2万', votes: '45+', body: '正文' }),
+  )
+  check('问答数字字段只留数字', parsed.answers === '12', parsed.answers)
+  check('问答数字去掉加号', parsed.votes === '45', parsed.votes)
+  check('缺省平台名回落到知乎', parsed.platform === '知乎', parsed.platform)
+  const orig = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '模型改写' }), '原文正文')
+  check('原文风格强制用兜底正文', orig.body === '原文正文', orig.body)
+  const bad = (() => {
+    try {
+      qaMaterial.parseQaMaterial('not json')
+      return false
+    } catch {
+      return true
+    }
+  })()
+  check('非 JSON 抛可读错误', bad)
+}
+
 // ---------------------------------------------------------------- 主流程
 
 console.log('='.repeat(64))
@@ -1091,6 +1153,7 @@ testCoverCanvas()
 testCustomMask()
 testForumLayout()
 testChatLayout()
+testQaLayout()
 
 console.log('\n' + '='.repeat(64))
 console.log(`通过 ${passed} 项，失败 ${failed} 项`)

@@ -622,6 +622,8 @@ export interface StyleConfig {
   forum: ForumConfig
   /** 对话形式的版式配置 */
   chat: ChatConfig
+  /** 问答形式的版式配置 */
+  qa: QaConfig
 }
 
 // ------------------------------------------------------------------ 输出形式
@@ -629,15 +631,17 @@ export interface StyleConfig {
 /**
  * 输出的版式类型。
  *
- * text 是原有的图文卡片；forum 是论坛帖子体；chat 是对话体。
- * 朋友圈动态体后续追加，各自的材料结构不共用。
+ * text 是原有的图文卡片；forum 是论坛帖子体；chat 是对话体；
+ * qa 是问答页（问题标题 + 回答者 + 回答正文 + 互动底栏）。
+ * 各自的材料结构不共用。
  */
-export type OutputForm = 'text' | 'forum' | 'chat'
+export type OutputForm = 'text' | 'forum' | 'chat' | 'qa'
 
 export const OUTPUT_FORMS: ReadonlyArray<{ value: OutputForm; label: string }> = [
   { value: 'text', label: '图文' },
   { value: 'forum', label: '论坛帖子' },
   { value: 'chat', label: '对话' },
+  { value: 'qa', label: '问答' },
 ]
 
 /** 一条读者书评：昵称 + 正文，不是回复楼主。 */
@@ -1037,6 +1041,152 @@ export function defaultChatConfig(): ChatConfig {
   }
 }
 
+// ------------------------------------------------------------------ 问答体
+
+/**
+ * 问答页材料：一屏「问题 + 高赞回答」的截图版式。
+ *
+ * 与帖子体的区别——问答页是**单页固定构图**：状态栏、导航栏、作者栏、互动底栏
+ * 占位固定，正文区高度固定，字号自动收缩去适配，不参与多页分页。
+ * 所有展示文案都可改，因为投流素材经常要换平台名、换数字做 A/B。
+ */
+export interface QaMaterial {
+  /** 平台名：副标题「知乎 · 991 个回答」与顶部标签共用 */
+  platform: string
+  theme: ForumTheme
+  /** 问题标题 */
+  title: string
+  /** 回答数（纯数字，空串表示不显示这一段） */
+  answers: string
+  /** 关注数 */
+  followers: string
+  /** 回答者昵称 */
+  author: string
+  /** 昵称下的签名 / 描述 */
+  bio: string
+  /** 回答者头像的本机图片路径；空串用昵称首字兜底 */
+  avatarPath: string
+  /** 是否显示「已关注」胶囊；false 时显示平台强调色的「关注」 */
+  followed: boolean
+  /** 「N 人赞同了该回答」里的 N */
+  votes: string
+  /** 赞同行右侧的「正在看」提示，空串表示不画 */
+  viewers: string
+  /** 回答正文，空行分段 */
+  body: string
+  /** 底栏三个数字 */
+  up: string
+  star: string
+  comment: string
+  /** 状态栏时间与剩余电量 */
+  time: string
+  battery: string
+  /** 导航栏右侧两个动作的文案 */
+  navInvite: string
+  navWrite: string
+}
+
+export interface QaConfig {
+  /** 正文字号（以 704 宽的参考稿为基准，实际按画布宽度等比放大） */
+  bodyFontSize: number
+  /** 正文字号自动收缩的下限；再塞不下就裁掉末尾并提示 */
+  minBodyFontSize: number
+  /** 标题字号（同基准） */
+  titleFontSize: number
+  /** 段首缩进（同基准）；0 = 不缩进 */
+  paragraphIndent: number
+  textColor: string
+  /** 次要文字（作者签名、赞同行、"个回答"） */
+  secondaryColor: string
+  /** 链接色与强调色（导航栏动作、耳机图标） */
+  accentColor: string
+  backgroundTone: string
+  customBg: string
+  bgAlpha: number
+  showStatusBar: boolean
+  showNavBar: boolean
+  /** 右下角「收起」浮层按钮。真机截图里常被它挡字，默认关闭 */
+  showFloatButton: boolean
+  showFooterBar: boolean
+}
+
+export function defaultQaConfig(): QaConfig {
+  return {
+    bodyFontSize: 30.25,
+    minBodyFontSize: 18,
+    titleFontSize: 33.4,
+    paragraphIndent: 8,
+    textColor: '',
+    secondaryColor: '',
+    accentColor: '',
+    backgroundTone: DEFAULT_FORUM_BG,
+    customBg: '',
+    bgAlpha: 1,
+    showStatusBar: true,
+    showNavBar: true,
+    showFloatButton: false,
+    showFooterBar: true,
+  }
+}
+
+/** 新问答材料的默认值：给一份能直接出图的样例，避免空白画布 */
+export function defaultQaMaterial(): QaMaterial {
+  return {
+    platform: '知乎',
+    theme: 'light',
+    title: '不烧心的追妻火葬场是什么样？',
+    answers: '991',
+    followers: '1702',
+    author: '雪糕',
+    bio: '追妻火葬场，欢迎正规推文哦‖',
+    avatarPath: '',
+    followed: true,
+    votes: '45',
+    viewers: '1 人正在看',
+    body:
+      '救赎竹马的第十年，他依旧厌恶我。\n\n' +
+      '又一次冷脸摔了早餐，等我眼巴巴去哄他吃下时。\n\n' +
+      '我听见系统暴怒：【谁说你的任务是救赎他！\n\n' +
+      '【你冷脸洗内裤舔了十年，就没想过，给你发布任务的人是在骗你？】\n\n' +
+      '我捧着早餐的手一顿，默默回忆：\n\n' +
+      '是竹马妈妈说，裴弋性子冷淡，需要我的救赎。\n\n' +
+      '所以我才会寸步不离照顾他，死皮赖脸缠着他。\n\n' +
+      '系统还在骂骂咧咧：\n\n' +
+      '【蠢货！\n\n' +
+      '【裴弋会和心爱的女孩结婚，过上幸福的生活！\n\n' +
+      '【而你这个路人甲，只会抑郁而亡！】',
+    up: '45',
+    star: '33',
+    comment: '14',
+    time: '5:16',
+    battery: '85',
+    navInvite: '邀请回答',
+    navWrite: '写回答',
+  }
+}
+
+/** 问答页正文排版结果：整页固定构图，只有正文随字数变化。 */
+export interface QaPageData {
+  /** 相对 704×1566 参考稿的缩放比（= 画布宽 / 704） */
+  scale: number
+  /** 实际使用的正文字号（已按可用高度收缩） */
+  bodyFontSize: number
+  bodyLineHeight: number
+  /** 段首缩进（逻辑像素），只移动每段首行的落笔位置 */
+  indent: number
+  /** 正文块左上角与可用高度（逻辑坐标） */
+  bodyX: number
+  bodyTop: number
+  bodyWidth: number
+  bodyHeight: number
+  /** 每个段落已换行后的行；空段落已剔除 */
+  paragraphs: Line[][]
+  /** 标题已换行的行（最多两行，末行可能带省略号） */
+  titleLines: Line[]
+  /** 因为塞不下而被裁掉的行数（0 表示完整） */
+  droppedLines: number
+}
+
 // ------------------------------------------------------------------ 布局树（core 层产出）
 
 export interface Line {
@@ -1058,8 +1208,12 @@ export interface Block {
 
 export interface Page {
   index: number
-  kind: 'cover' | 'content' | 'forum' | 'chat'
+  kind: 'cover' | 'content' | 'forum' | 'chat' | 'qa'
   blocks: Block[]
+  /** 仅问答页：整页固定构图 + 已换行的正文 */
+  qa?: QaPageData
+  /** 仅问答页：展示文案（渲染层只读这里，不读 store） */
+  qaMaterial?: QaMaterial
   /** 仅对话页：已测量好的消息块 */
   chatBlocks?: ChatBlock[]
   /** 仅对话页：顶部标题栏文字；空串表示不画标题 */
@@ -1520,6 +1674,7 @@ export function defaultConfig(): StyleConfig {
       bgAlpha: 1,
     },
     chat: defaultChatConfig(),
+    qa: defaultQaConfig(),
     text: {
       fontFamily: '',
       fontSource: 'system',

@@ -12,7 +12,13 @@ import * as api from '../backend/api'
 import { useAppStore } from './config'
 import { pageCanvasSize } from '../core/pageCanvas'
 import { notify } from '../utils/toast'
-import { MAX_COVERS, type ChatMaterial, type ForumComment, type ForumMaterial } from '../types'
+import {
+  MAX_COVERS,
+  type ChatMaterial,
+  type ForumComment,
+  type ForumMaterial,
+  type QaMaterial,
+} from '../types'
 import { ORIGINAL_STYLE, buildStylePrompt } from '../utils/textStyle'
 import { buildForumPrompt, FORUM_REVIEW_PROMPT } from '../utils/forumPrompt'
 import {
@@ -22,6 +28,8 @@ import {
 } from '../utils/forumMaterial'
 import { buildChatPrompt } from '../utils/chatPrompt'
 import { chatCharCount, parseChatMaterial } from '../utils/chatMaterial'
+import { qaCharCount, parseQaMaterial } from '../utils/qaMaterial'
+import { buildQaPrompt } from '../utils/qaPrompt'
 import { DETAIL_PROMPT, parseStoryDetails } from '../utils/detailPrompt'
 
 export interface AIConfig {
@@ -108,12 +116,24 @@ export interface AIChatLogEntry extends AILogBase {
   characters: number
 }
 
-export type AILogEntry = AIImageLogEntry | AIForumLogEntry | AIChatLogEntry
+/** 一条问答生成日志：问题标题、风格、字数与互动数字。 */
+export interface AIQaLogEntry extends AILogBase {
+  kind: 'qa'
+  title: string
+  style: string
+  endpoint: string
+  model: string
+  chars: number
+  votes: string
+}
+
+export type AILogEntry = AIImageLogEntry | AIForumLogEntry | AIChatLogEntry | AIQaLogEntry
 
 type AILogDraft =
   | Omit<AIImageLogEntry, 'id' | 'ts'>
   | Omit<AIForumLogEntry, 'id' | 'ts'>
   | Omit<AIChatLogEntry, 'id' | 'ts'>
+  | Omit<AIQaLogEntry, 'id' | 'ts'>
 
 /** 日志文件，存于应用数据目录；超过上限丢弃最旧的 */
 const LOG_FILE = 'ai-log.json'
@@ -429,6 +449,60 @@ export const useAIStore = defineStore('ai', () => {
       lastError.value = e instanceof Error ? e.message : '对话素材生成失败'
     } finally {
       app.chatLoading[style] = false
+    }
+  }
+
+  /**
+   * 生成指定风格的问答材料。
+   *
+   * 与对话同构：防重入、同风格缓存短路、模型未配置就拦下并打开配置弹窗。
+   * 「原文」风格仍然调用模型——正文逐字带入，模型只写问题标题与展示数字。
+   */
+  async function generateQa(style: string, force = false): Promise<void> {
+    if (app.qaLoading[style]) return
+    if (!force && app.qaMaterials[style]) return
+
+    const article = app.text.trim()
+    if (!article) {
+      lastError.value = '请先在左侧输入正文'
+      return
+    }
+
+    await load()
+    if (!llmComplete()) {
+      lastError.value = '请先配置文本模型'
+      configOpen.value = true
+      return
+    }
+
+    app.qaLoading[style] = true
+    const startedAt = Date.now()
+    try {
+      const raw = await api.optimizeText(`qa:${style}`, {
+        article,
+        prompt: buildQaPrompt(style, app.storyDetails),
+        useLlm: true,
+      })
+      const durationMs = Date.now() - startedAt
+      // 「原文」风格：回答正文逐字用原文，模型只决定问题标题与数字
+      const material: QaMaterial = parseQaMaterial(raw, style === ORIGINAL_STYLE ? article : '')
+      app.setQaResult(style, material)
+      recordLog({
+        kind: 'qa',
+        title: material.title,
+        style,
+        endpoint: config.llm.baseUrl,
+        model: config.llm.model,
+        chars: qaCharCount(material),
+        votes: material.votes,
+        durationMs,
+      })
+      app.notify('问答素材已生成', 'success')
+    } catch (e) {
+      // 解析失败/请求失败都保留上一次的材料，用户可以再点重新生成
+      lastError.value = e instanceof Error ? e.message : '问答素材生成失败'
+    } finally {
+      app.qaLoading[style] = false
     }
   }
 
@@ -764,6 +838,7 @@ export const useAIStore = defineStore('ai', () => {
     generateForumReviews,
     updateForumLogReviews,
     generateChat,
+    generateQa,
     // 生图日志
     logs,
     loadLogs,

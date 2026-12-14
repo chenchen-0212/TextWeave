@@ -468,6 +468,10 @@ defineExpose({ rerender: schedule })
           <div class="big">对话素材还没生成</div>
           <div>点左侧「生成」用模型写，或点「手动填写」自己写；排版结果会出现在这里</div>
         </template>
+        <template v-else-if="store.outputForm === 'qa'">
+          <div class="big">问答素材还没生成</div>
+          <div>点左侧「生成」用模型写，或点「手动填写」自己写；排版结果会出现在这里</div>
+        </template>
         <template v-else>
           <div class="big">还没有可预览的内容</div>
           <div>在左侧导入背景图并输入文本，排版结果会实时出现在这里</div>

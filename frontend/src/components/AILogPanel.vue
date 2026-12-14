@@ -14,6 +14,7 @@ import {
   type AIChatLogEntry,
   type AIForumLogEntry,
   type AIImageLogEntry,
+  type AIQaLogEntry,
 } from '../stores/ai'
 import { base64ToBlob } from '../utils/bytes'
 import LogTreeGroup from './LogTreeGroup.vue'
@@ -37,6 +38,7 @@ const forumLogs = computed(() =>
 const chatLogs = computed(() =>
   ai.logs.filter((e): e is AIChatLogEntry => e.kind === 'chat'),
 )
+const qaLogs = computed(() => ai.logs.filter((e): e is AIQaLogEntry => e.kind === 'qa'))
 
 function mimeOf(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
@@ -236,6 +238,30 @@ function fmtDuration(ms?: number): string {
             <div class="ai-log-meta">
               {{ entry.style || '原文' }} · {{ entry.messages }} 条消息 · {{ entry.characters }} 位角色 ·
               {{ entry.chars }} 字 · {{ entry.model }}
+              <span v-if="entry.durationMs"> · 耗时 {{ fmtDuration(entry.durationMs) }}</span>
+            </div>
+            <div class="ai-log-endpoint" :title="entry.endpoint">文本模型：{{ entry.endpoint }}</div>
+          </div>
+        </div>
+      </LogTreeGroup>
+
+      <LogTreeGroup title="问答生成" :count="qaLogs.length">
+        <div v-if="qaLogs.length === 0" class="log-empty">暂无问答生成记录</div>
+        <div v-for="entry in qaLogs" :key="entry.id" class="ai-log-item">
+          <div class="ai-log-thumb forum">答</div>
+
+          <div class="ai-log-body">
+            <div class="ai-log-top">
+              <span class="muted" style="font-size: 11px">{{ fmtTime(entry.ts) }}</span>
+              <span class="log-tag">问答</span>
+              <span class="grow" />
+              <button class="btn sm ghost" type="button" @click="ai.removeLog(entry.id)">删除</button>
+            </div>
+
+            <div class="forum-log-title">{{ entry.title || '（无标题）' }}</div>
+            <div class="ai-log-meta">
+              {{ entry.style || '原文' }} · {{ entry.votes }} 人赞同 · {{ entry.chars }} 字 ·
+              {{ entry.model }}
               <span v-if="entry.durationMs"> · 耗时 {{ fmtDuration(entry.durationMs) }}</span>
             </div>
             <div class="ai-log-endpoint" :title="entry.endpoint">文本模型：{{ entry.endpoint }}</div>

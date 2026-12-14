@@ -15,12 +15,14 @@ import { OUTPUT_FORMS, type OutputForm } from '../types'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 import ForumEditorDialog from './ForumEditorDialog.vue'
 import ChatEditorDialog from './ChatEditorDialog.vue'
+import QaEditorDialog from './QaEditorDialog.vue'
 
 const store = useAppStore()
 const ai = useAIStore()
 
 const editorOpen = ref(false)
 const chatEditorOpen = ref(false)
+const qaEditorOpen = ref(false)
 
 /**
  * 形式/风格切换只换版式与缓存键，绝不请求模型。
@@ -46,6 +48,10 @@ function openChatEditor(): void {
   chatEditorOpen.value = true
 }
 
+function openQaEditor(): void {
+  qaEditorOpen.value = true
+}
+
 const bgMeta = computed(() => {
   const info = store.bgInfo
   if (!info) return ''
@@ -61,6 +67,11 @@ const pageHint = computed(() => {
   if (store.outputForm === 'chat' && !store.chatMaterial) {
     return store.chatLoading[store.textStyle]
       ? '正在生成对话素材…'
+      : '未生成：点「生成」或「手动填写」'
+  }
+  if (store.outputForm === 'qa' && !store.qaMaterial) {
+    return store.qaLoading[store.textStyle]
+      ? '正在生成问答素材…'
       : '未生成：点「生成」或「手动填写」'
   }
   if (store.charCount === 0) return '输入文本后自动计算张数'
@@ -341,6 +352,60 @@ const pageHint = computed(() => {
         </div>
       </div>
 
+      <div v-else-if="store.outputForm === 'qa'" class="style-block">
+        <div class="style-head">
+          <span class="style-name">问答 · {{ store.textStyle }}</span>
+          <span class="grow" />
+          <button
+            class="btn sm ghost"
+            type="button"
+            :title="store.qaMaterial ? '改平台、标题、用户名、描述、正文与各路数字' : '不调用模型，手动填写问答内容'"
+            @click="openQaEditor"
+          >
+            {{ store.qaMaterial ? '编辑内容' : '手动填写' }}
+          </button>
+          <button
+            class="btn sm ghost"
+            type="button"
+            :disabled="store.qaLoading[store.textStyle] || !store.text.trim()"
+            :title="
+              !store.text.trim()
+                ? '先在下方输入原文'
+                : store.qaMaterial
+                  ? '丢弃当前内容，用原文重新生成一条问答'
+                  : '用原文生成问题标题与回答'
+            "
+            @click="ai.generateQa(store.textStyle, true)"
+          >
+            {{
+              store.qaLoading[store.textStyle]
+                ? '生成中…'
+                : store.qaMaterial
+                  ? '重新生成'
+                  : '生成'
+            }}
+          </button>
+        </div>
+
+        <div class="forum-summary">
+          <template v-if="store.qaMaterial">
+            <div class="forum-title">{{ store.qaMaterial.title || '（无标题）' }}</div>
+            <div class="forum-meta">
+              {{ store.qaMaterial.platform || '平台未填' }} ·
+              {{ store.qaMaterial.answers }} 个回答 ·
+              {{ store.qaMaterial.votes }} 人赞同
+            </div>
+          </template>
+          <div v-else class="forum-meta">
+            {{
+              store.qaLoading[store.textStyle]
+                ? '正在生成问答素材…'
+                : '尚未生成：点「生成」自动写，或点「手动填写」自己写'
+            }}
+          </div>
+        </div>
+      </div>
+
       <div class="input-stats">
         <span>{{ store.charCount }} 字</span>
         <span>·</span>
@@ -355,6 +420,7 @@ const pageHint = computed(() => {
     :style-name="store.textStyle"
     @close="chatEditorOpen = false"
   />
+  <QaEditorDialog v-if="qaEditorOpen" :style-name="store.textStyle" @close="qaEditorOpen = false" />
 </template>
 
 <style scoped>

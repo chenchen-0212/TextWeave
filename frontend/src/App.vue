@@ -23,6 +23,7 @@ import BackgroundParams from './components/params/BackgroundParams.vue'
 import MaskParams from './components/params/MaskParams.vue'
 import TextParams from './components/params/TextParams.vue'
 import ChatParams from './components/params/ChatParams.vue'
+import QaParams from './components/params/QaParams.vue'
 import ForumColorParams from './components/params/ForumColorParams.vue'
 import ConstraintParams from './components/params/ConstraintParams.vue'
 import CoverParams from './components/params/CoverParams.vue'
@@ -58,6 +59,11 @@ function onFilesDropped(x: number, y: number, paths: string[]): void {
     // 论坛帖子的输出是白底知乎页，背景图不参与渲染，直接拒绝拖入
     if (store.outputForm === 'forum') {
       store.notify('论坛帖子模式不使用背景图', 'info')
+      continue
+    }
+    // 问答页同样是固定构图的截图版式，底色在「问答版式」里选，不用背景图
+    if (store.outputForm === 'qa') {
+      store.notify('问答模式不使用背景图，底色请在「问答版式」里选', 'info')
       continue
     }
     if (coverZone && store.activeCover() && IMAGE_EXT.test(p)) {
@@ -132,6 +138,7 @@ onBeforeUnmount(() => {
           <MaskParams v-if="store.outputForm === 'text'" />
           <TextParams :mode="store.outputForm" />
           <ChatParams v-if="store.outputForm === 'chat'" />
+          <QaParams v-if="store.outputForm === 'qa'" />
           <ConstraintParams v-if="store.outputForm === 'text'" />
           <CoverParams />
           <OverlayParams />

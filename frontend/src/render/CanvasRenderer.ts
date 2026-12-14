@@ -11,6 +11,7 @@ import { drawMask } from './masks'
 import { drawContentText, drawCoverText, drawCoverIntrusion } from './textPainter'
 import { drawForumPage } from './forum'
 import { drawChatPage } from './chat'
+import { drawQaPage } from './qa'
 import { drawOverlays } from './overlay'
 import { pageCanvasSize } from '../core/pageCanvas'
 
@@ -44,6 +45,8 @@ export interface RenderContext {
   chatAvatars?: Map<string, BackgroundSource>
   /** 对话页背景图（本机图片），未设置时为 null */
   chatBg?: BackgroundSource | null
+  /** 问答页回答者头像（本机图片），未设置时用昵称首字 */
+  qaAvatar?: BackgroundSource | null
   /** 正在生成 AI 封面的封面 id；这些封面整页画占位图 */
   generatingCovers?: Set<string>
 }
@@ -120,6 +123,14 @@ export class CanvasRenderer {
     // 对话页同理：自带页面底色/背景图与气泡版式，不使用正文蒙版与封面
     if (page.kind === 'chat') {
       drawChatPage(ctx, page, cfg, geo, rc.chatAvatars, rc.chatBg)
+      drawOverlays(ctx, cfg, page.kind, rc.overlayImages)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      return
+    }
+
+    // 问答页：单页固定构图（状态栏/导航栏/作者栏/互动底栏），同样不用背景与蒙版
+    if (page.kind === 'qa') {
+      drawQaPage(ctx, page, cfg, geo, rc.qaAvatar)
       drawOverlays(ctx, cfg, page.kind, rc.overlayImages)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       return

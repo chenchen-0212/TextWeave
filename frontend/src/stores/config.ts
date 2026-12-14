@@ -14,6 +14,7 @@ import type {
   OutputForm,
   Page,
   PyStatus,
+  QaMaterial,
   StyleConfig,
 } from '../types'
 import {
@@ -35,6 +36,7 @@ import { buildLayout, type LayoutOutput } from '../core/layout'
 import { computeGeometry } from '../core/layout'
 import { buildForumLayout } from '../core/formLayout'
 import { buildChatLayout } from '../core/chatLayout'
+import { buildQaLayout } from '../core/qaLayout'
 import { FontMetrics } from '../core/FontMetrics'
 import { countChars } from '../core/normalizer'
 import * as api from '../backend/api'
@@ -43,6 +45,7 @@ import { sanitizeConfig } from '../utils/templateCodec'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
 import { forumCharCount, normalizeForumMaterial } from '../utils/forumMaterial'
 import { chatCharCount, normalizeChatMaterial } from '../utils/chatMaterial'
+import { qaCharCount, normalizeQaMaterial } from '../utils/qaMaterial'
 import { joinDir, renderSubfolder } from '../utils/filename'
 import { notify as pushToast, type ToastKind } from '../utils/toast'
 import { ensureFontLoaded, waitForFonts } from '../utils/fontLoader'
@@ -142,6 +145,13 @@ export const useAppStore = defineStore('app', () => {
   const chatMaterial = computed<ChatMaterial | null>(() =>
     outputForm.value === 'chat' ? (chatMaterials[textStyle.value] ?? null) : null,
   )
+
+  /** 各风格的问答材料与生成态；键与 TEXT_STYLES 的 name 对齐 */
+  const qaMaterials = reactive<Record<string, QaMaterial>>({})
+  const qaLoading = reactive<Record<string, boolean>>({})
+  const qaMaterial = computed<QaMaterial | null>(() =>
+    outputForm.value === 'qa' ? (qaMaterials[textStyle.value] ?? null) : null,
+  )
   const bgPath = ref('')
   const bgName = ref('')
   const bgInfo = ref<ImageInfo | null>(null)
@@ -175,6 +185,8 @@ export const useAppStore = defineStore('app', () => {
   const chatAvatarCache = shallowRef<Map<string, BackgroundSource>>(new Map())
   /** 对话页背景图（本机图片）；空表示纯色主题底 */
   const chatBg = shallowRef<BackgroundSource | null>(null)
+  /** 问答页回答者头像（本机图片）；空表示用昵称首字兜底 */
+  const qaAvatar = shallowRef<BackgroundSource | null>(null)
   /** 渲染用头像映射：角色名 → 位图；没解码成功的角色由渲染层用首字兜底 */
   const chatAvatars = computed<Map<string, BackgroundSource>>(() => {
     const out = new Map<string, BackgroundSource>()
@@ -258,6 +270,7 @@ export const useAppStore = defineStore('app', () => {
   const charCount = computed(() => {
     if (outputForm.value === 'forum') return forumCharCount(forumMaterial.value)
     if (outputForm.value === 'chat') return chatCharCount(chatMaterial.value)
+    if (outputForm.value === 'qa') return qaCharCount(qaMaterial.value)
     return countChars(activeText.value)
   })
   const totalPages = computed(() => pages.value.length)
@@ -301,6 +314,8 @@ export const useAppStore = defineStore('app', () => {
       // 对话头像与对话页背景图
       chatAvatars: chatAvatars.value,
       chatBg: chatBg.value,
+      // 问答页回答者头像
+      qaAvatar: qaAvatar.value,
     }
   })
 
@@ -364,6 +379,42 @@ export const useAppStore = defineStore('app', () => {
     () => forumMaterial.value?.avatarPath ?? '',
     (path) => {
       void syncForumAvatar(path)
+    },
+    { immediate: true },
+  )
+
+  let qaAvatarToken = 0
+
+  /** 问答头像换路径时重新解码；失败就回退昵称首字，不阻断生成。 */
+  async function syncQaAvatar(path: string): Promise<void> {
+    const token = ++qaAvatarToken
+    const prev = qaAvatar.value
+    qaAvatar.value = null
+    if (prev) (prev.image as ImageBitmap).close?.()
+
+    if (path) {
+      try {
+        const info = await api.probeImage(path)
+        if (!info) throw new Error('无法识别的头像图片')
+        const b64 = await api.readFileBase64(path)
+        if (!b64) throw new Error('读取头像失败')
+        const bitmap = await createImageBitmap(base64ToBlob(b64, info.mime))
+        if (token !== qaAvatarToken) {
+          bitmap.close?.()
+          return
+        }
+        qaAvatar.value = { image: bitmap, width: info.width, height: info.height }
+      } catch {
+        // 图片被删/格式不支持：保持 null，渲染层用昵称首字
+      }
+    }
+    if (token === qaAvatarToken) cfgVersion.value++
+  }
+
+  watch(
+    () => qaMaterial.value?.avatarPath ?? '',
+    (path) => {
+      void syncQaAvatar(path)
     },
     { immediate: true },
   )
@@ -537,6 +588,7 @@ export const useAppStore = defineStore('app', () => {
   function layoutFor(config: StyleConfig, m: FontMetrics): LayoutOutput {
     if (outputForm.value === 'forum') return buildForumLayout(forumMaterial.value, config, m)
     if (outputForm.value === 'chat') return buildChatLayout(chatMaterial.value, config, m)
+    if (outputForm.value === 'qa') return buildQaLayout(qaMaterial.value, config, m)
     return buildLayout(activeText.value, config, m)
   }
 
@@ -633,7 +685,7 @@ export const useAppStore = defineStore('app', () => {
   )
 
   watch(
-    [activeText, outputForm, forumMaterial, chatMaterial],
+    [activeText, outputForm, forumMaterial, chatMaterial, qaMaterial],
     () => {
       scheduleRebuild()
     },
@@ -1120,6 +1172,12 @@ export const useAppStore = defineStore('app', () => {
     scheduleRebuild(0)
   }
 
+  /** 写回问答材料（生成结果或用户编辑），替换引用以触发重排。 */
+  function setQaResult(style: string, material: QaMaterial): void {
+    qaMaterials[style] = material
+    scheduleRebuild(0)
+  }
+
   /** 写回女频细节卡；空串表示不再注入。 */
   function setStoryDetails(next: string): void {
     storyDetails.value = next
@@ -1271,6 +1329,10 @@ export const useAppStore = defineStore('app', () => {
     }
     if (outputForm.value === 'chat' && !chatMaterial.value) {
       exportError.value = '对话素材还没生成，请先选择风格生成'
+      return
+    }
+    if (outputForm.value === 'qa' && !qaMaterial.value) {
+      exportError.value = '问答素材还没生成，请先选择风格生成'
       return
     }
     if (!activeText.value.trim() && outputForm.value === 'text') {
@@ -1685,6 +1747,8 @@ export const useAppStore = defineStore('app', () => {
     forum?: ForumMaterial
     /** 对话材料快照（仅 form==='chat'） */
     chat?: ChatMaterial
+    /** 问答材料快照（仅 form==='qa'） */
+    qa?: QaMaterial
     /** 背景图路径 */
     bgPath: string
     bgName: string
@@ -1714,8 +1778,9 @@ export const useAppStore = defineStore('app', () => {
     if (typeof it.id !== 'string' || !it.id) return null
     const forum = it.form === 'forum' ? normalizeForumMaterial(it.forum) : null
     const chat = it.form === 'chat' ? normalizeChatMaterial(it.chat) : null
-    // 材料缺失/损坏的对话快照退化为图文，避免复现出空白页
-    const form: OutputForm = forum ? 'forum' : chat ? 'chat' : 'text'
+    const qa = it.form === 'qa' ? normalizeQaMaterial(it.qa) : null
+    // 材料缺失/损坏的快照退化为图文，避免复现出空白页
+    const form: OutputForm = forum ? 'forum' : chat ? 'chat' : qa ? 'qa' : 'text'
     const text = typeof it.text === 'string' ? it.text.slice(0, HISTORY_TEXT_LIMIT) : ''
     // 旧数据没有 sourceText：退回当时存的正文（论坛快照存的就是原文）
     const sourceText =
@@ -1741,6 +1806,7 @@ export const useAppStore = defineStore('app', () => {
       style: typeof it.style === 'string' ? it.style : ORIGINAL_STYLE,
       forum: forum ?? undefined,
       chat: chat ?? undefined,
+      qa: qa ?? undefined,
       bgPath: typeof it.bgPath === 'string' ? it.bgPath : '',
       bgName: typeof it.bgName === 'string' ? it.bgName : '',
       config: it.config && typeof it.config === 'object' ? it.config : undefined,
@@ -2016,6 +2082,10 @@ export const useAppStore = defineStore('app', () => {
         outputForm.value === 'chat' && chatMaterial.value
           ? (JSON.parse(JSON.stringify(chatMaterial.value)) as ChatMaterial)
           : undefined,
+      qa:
+        outputForm.value === 'qa' && qaMaterial.value
+          ? (JSON.parse(JSON.stringify(qaMaterial.value)) as QaMaterial)
+          : undefined,
       bgPath: bgPath.value,
       bgName: bgName.value,
       // 快照含封面图/字体路径：本机数据，复现时免去重选
@@ -2054,6 +2124,9 @@ export const useAppStore = defineStore('app', () => {
     }
     if (entry.form === 'chat' && entry.chat) {
       chatMaterials[entry.style ?? ORIGINAL_STYLE] = entry.chat
+    }
+    if (entry.form === 'qa' && entry.qa) {
+      qaMaterials[entry.style ?? ORIGINAL_STYLE] = entry.qa
     }
     if (entry.bgPath) {
       await setBackground(entry.bgPath)
@@ -2252,6 +2325,10 @@ export const useAppStore = defineStore('app', () => {
     chatMaterial,
     chatLoading,
     setChatResult,
+    qaMaterials,
+    qaMaterial,
+    qaLoading,
+    setQaResult,
     bgPath,
     bgName,
     bgInfo,

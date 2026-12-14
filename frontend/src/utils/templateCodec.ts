@@ -250,6 +250,30 @@ export function sanitizeConfig(
     bgAlpha: num(fo.bgAlpha, d.forum.bgAlpha, 0, 1),
   }
 
+  // 问答版式：字段都是标量，沿用同一套夹取规则
+  const qaCfg = obj(src.qa)
+  const qa: StyleConfig['qa'] = {
+    // 正文字号按 704 宽参考稿记，范围放宽到 8~200 以适配自定义画布
+    bodyFontSize: num(qaCfg.bodyFontSize, d.qa.bodyFontSize, 8, 200),
+    minBodyFontSize: num(qaCfg.minBodyFontSize, d.qa.minBodyFontSize, 6, 100),
+    titleFontSize: num(qaCfg.titleFontSize, d.qa.titleFontSize, 8, 200),
+    paragraphIndent: num(qaCfg.paragraphIndent, d.qa.paragraphIndent, 0, 60),
+    textColor: color(qaCfg.textColor, ''),
+    secondaryColor: color(qaCfg.secondaryColor, ''),
+    accentColor: color(qaCfg.accentColor, ''),
+    backgroundTone: pick(
+      qaCfg.backgroundTone,
+      FORUM_BG_TEMPLATES.map((t) => t.id),
+      DEFAULT_FORUM_BG,
+    ),
+    customBg: color(qaCfg.customBg, ''),
+    bgAlpha: num(qaCfg.bgAlpha, d.qa.bgAlpha, 0, 1),
+    showStatusBar: bool(qaCfg.showStatusBar, d.qa.showStatusBar),
+    showNavBar: bool(qaCfg.showNavBar, d.qa.showNavBar),
+    showFloatButton: bool(qaCfg.showFloatButton, d.qa.showFloatButton),
+    showFooterBar: bool(qaCfg.showFooterBar, d.qa.showFooterBar),
+  }
+
   // 对话版式：与论坛一样只在本机模板与历史里保留，不进分享码
   const chat: StyleConfig['chat'] = {
     mode: pick(ch.mode, ['wechat', 'qq'], d.chat.mode),
@@ -373,6 +397,7 @@ export function sanitizeConfig(
     overlay,
     forum,
     chat,
+    qa,
   }
 }
 

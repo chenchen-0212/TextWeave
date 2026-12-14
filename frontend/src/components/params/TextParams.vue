@@ -9,7 +9,7 @@ import EyedropperButton from '../ui/EyedropperButton.vue'
 import ParamSection from './ParamSection.vue'
 import TextStyleDialog from '../TextStyleDialog.vue'
 
-const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' | 'chat' }>(), { mode: 'text' })
+const props = withDefaults(defineProps<{ mode?: 'text' | 'forum' | 'chat' | 'qa' }>(), { mode: 'text' })
 
 /** 对话模式的字号/行高/间距由「对话」分区独立控制，这里只保留字体选择 */
 const isChat = computed(() => props.mode === 'chat')

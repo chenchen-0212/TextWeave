@@ -25,6 +25,50 @@ const draft = reactive<QaMaterial>(clone(store.qaMaterials[props.styleName]))
 /** 正文是唯一必填项：空正文没有可排版的内容 */
 const invalid = computed(() => !draft.body.trim())
 
+/** 从 time 字段拆出 24 小时制的时、分 */
+function timeParts(): { hour: number; minute: number } {
+  const m = draft.time.trim().match(/^(\d{1,2})\s*[:：]\s*(\d{1,2})/)
+  if (!m) return { hour: 9, minute: 41 }
+  return {
+    hour: Math.max(0, Math.min(23, Number(m[1]) || 0)),
+    minute: Math.max(0, Math.min(59, Number(m[2]) || 0)),
+  }
+}
+
+function setTime(hour: number, minute: number): void {
+  const h = Math.max(0, Math.min(23, Math.trunc(Number.isFinite(hour) ? hour : 0)))
+  const m = Math.max(0, Math.min(59, Math.trunc(Number.isFinite(minute) ? minute : 0)))
+  draft.time = `${h}:${String(m).padStart(2, '0')}`
+}
+
+const timeHour = computed(() => timeParts().hour)
+const timeMinute = computed(() => timeParts().minute)
+
+function onTimePartInput(e: Event, part: 'hour' | 'minute'): void {
+  const raw = (e.target as HTMLInputElement).value
+  if (raw === '') return
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return
+  const max = part === 'hour' ? 23 : 59
+  if (n < 0 || n > max) return
+  if (part === 'hour') setTime(Math.trunc(n), timeParts().minute)
+  else setTime(timeParts().hour, Math.trunc(n))
+}
+
+function syncTimePart(e: Event, part: 'hour' | 'minute'): void {
+  const el = e.target as HTMLInputElement
+  const n = Number(el.value)
+  const max = part === 'hour' ? 23 : 59
+  if (el.value === '' || !Number.isFinite(n)) {
+    el.value = String(part === 'hour' ? timeParts().hour : timeParts().minute)
+    return
+  }
+  const v = Math.max(0, Math.min(max, Math.trunc(n)))
+  if (part === 'hour') setTime(v, timeParts().minute)
+  else setTime(timeParts().hour, v)
+  el.value = String(part === 'hour' ? timeParts().hour : timeParts().minute)
+}
+
 let lastCommittedKey = ''
 let commitTimer: number | undefined
 
@@ -94,11 +138,12 @@ function resetAll(): void {
         <div class="field-label">平台</div>
         <div class="field-control">
           <input
-            v-model="draft.platform"
+            :value="draft.platform"
             type="text"
             maxlength="10"
             placeholder="知乎"
-            title="显示在「平台 · N 个回答 · N 个关注」里；换成自家产品名可以降低仿冒审核风险"
+            title="仅用于左侧素材摘要，不显示在问答页上"
+            @input="draft.platform = ($event.target as HTMLInputElement).value"
           />
         </div>
       </div>
@@ -107,29 +152,27 @@ function resetAll(): void {
         <div class="field-label">问题标题</div>
         <div class="field-control">
           <input
-            v-model="draft.title"
+            :value="draft.title"
             type="text"
             maxlength="120"
             placeholder="不烧心的追妻火葬场是什么样？"
             title="最多两行，超出部分自动省略"
+            @input="draft.title = ($event.target as HTMLInputElement).value"
           />
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="field-label">回答 / 关注</div>
-        <div class="field-control num-row">
-          <input v-model="draft.answers" type="text" maxlength="12" placeholder="991" />
-          <span class="num-sep">个回答</span>
-          <input v-model="draft.followers" type="text" maxlength="12" placeholder="1702" />
-          <span class="num-sep">个关注</span>
         </div>
       </div>
 
       <div class="field">
         <div class="field-label">用户名</div>
         <div class="field-control avatar-row">
-          <input v-model="draft.author" type="text" maxlength="30" placeholder="雪糕" style="flex: 1; min-width: 0" />
+          <input
+            :value="draft.author"
+            type="text"
+            maxlength="30"
+            placeholder="雪糕"
+            style="flex: 1; min-width: 0"
+            @input="draft.author = ($event.target as HTMLInputElement).value"
+          />
           <button class="btn sm ghost" type="button" title="选一张本机图片作为回答者头像" @click="pickAvatar">
             选头像
           </button>
@@ -149,10 +192,11 @@ function resetAll(): void {
         <div class="field-label">用户描述</div>
         <div class="field-control">
           <input
-            v-model="draft.bio"
+            :value="draft.bio"
             type="text"
             maxlength="60"
             placeholder="用户名下面那行小字，留空则不显示"
+            @input="draft.bio = ($event.target as HTMLInputElement).value"
           />
         </div>
       </div>
@@ -161,7 +205,11 @@ function resetAll(): void {
         <div class="field-label">关注按钮</div>
         <div class="field-control">
           <label class="check-row">
-            <input v-model="draft.followed" type="checkbox" />
+            <input
+              :checked="draft.followed"
+              type="checkbox"
+              @change="draft.followed = ($event.target as HTMLInputElement).checked"
+            />
             <span>显示「已关注」（不勾选则显示强调色的「关注」）</span>
           </label>
         </div>
@@ -170,51 +218,112 @@ function resetAll(): void {
       <div class="field">
         <div class="field-label">赞同 / 在看</div>
         <div class="field-control num-row">
-          <input v-model="draft.votes" type="text" maxlength="12" placeholder="45" />
+          <input
+            :value="draft.votes"
+            type="text"
+            maxlength="12"
+            placeholder="45"
+            @input="draft.votes = ($event.target as HTMLInputElement).value"
+          />
           <span class="num-sep">人赞同</span>
-          <input v-model="draft.viewers" type="text" maxlength="60" placeholder="1 人正在看" />
+          <input
+            :value="draft.viewers"
+            type="text"
+            maxlength="60"
+            placeholder="1 人正在看"
+            @input="draft.viewers = ($event.target as HTMLInputElement).value"
+          />
         </div>
       </div>
 
       <div class="field-label block-label">正文</div>
       <textarea
-        v-model="draft.body"
+        :value="draft.body"
         class="body-input"
         rows="10"
         spellcheck="false"
-        placeholder="一段一行，空行分段。塞不下时会自动缩小字号。"
+        placeholder="一段一行，空行分段。超出第一页时自动续页。"
+        @input="draft.body = ($event.target as HTMLTextAreaElement).value"
       ></textarea>
       <div class="field-hint" :class="{ warn: invalid }">
         {{
           invalid
             ? '正文不能为空，否则没有可排版的内容'
-            : '正文区高度固定：超长时先缩字号，缩到下限还超就裁掉末尾并在预览下方提示'
+            : '正文超出第一页时会自动续到后续页，沿用同样的底色、边距与正文字号'
         }}
-      </div>
-
-      <div class="field">
-        <div class="field-label">底栏数字</div>
-        <div class="field-control num-row">
-          <input v-model="draft.up" type="text" maxlength="12" placeholder="45" title="赞同数" />
-          <input v-model="draft.star" type="text" maxlength="12" placeholder="33" title="收藏数" />
-          <input v-model="draft.comment" type="text" maxlength="12" placeholder="14" title="评论数" />
-        </div>
       </div>
 
       <div class="field">
         <div class="field-label">导航文案</div>
         <div class="field-control num-row">
-          <input v-model="draft.navInvite" type="text" maxlength="10" placeholder="邀请回答" />
-          <input v-model="draft.navWrite" type="text" maxlength="10" placeholder="写回答" />
+          <input
+            :value="draft.navInvite"
+            type="text"
+            maxlength="10"
+            placeholder="邀请回答"
+            @input="draft.navInvite = ($event.target as HTMLInputElement).value"
+          />
+          <input
+            :value="draft.navWrite"
+            type="text"
+            maxlength="10"
+            placeholder="写回答"
+            @input="draft.navWrite = ($event.target as HTMLInputElement).value"
+          />
         </div>
       </div>
 
       <div class="field">
-        <div class="field-label">状态栏</div>
+        <div class="field-label">时间</div>
         <div class="field-control num-row">
-          <input v-model="draft.time" type="text" maxlength="8" placeholder="5:16" title="时间" />
-          <input v-model="draft.battery" type="text" maxlength="12" placeholder="85" title="剩余电量" />
-          <select v-model="draft.theme" title="浅色 / 暗色主题">
+          <input
+            :value="timeHour"
+            class="time-input"
+            type="number"
+            min="0"
+            max="23"
+            step="1"
+            title="小时（24 小时制 0–23）"
+            @input="onTimePartInput($event, 'hour')"
+            @change="syncTimePart($event, 'hour')"
+          />
+          <span class="num-sep">时</span>
+          <input
+            :value="timeMinute"
+            class="time-input"
+            type="number"
+            min="0"
+            max="59"
+            step="1"
+            title="分钟（0–59）"
+            @input="onTimePartInput($event, 'minute')"
+            @change="syncTimePart($event, 'minute')"
+          />
+          <span class="num-sep">分</span>
+          <span class="num-sep time-preview">{{ draft.time }}</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">电量 / 主题</div>
+        <div class="field-control num-row">
+          <input
+            :value="draft.battery"
+            class="time-input"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            placeholder="85"
+            title="剩余电量（0–100）"
+            @input="draft.battery = ($event.target as HTMLInputElement).value"
+          />
+          <span class="num-sep">%</span>
+          <select
+            :value="draft.theme"
+            title="浅色 / 暗色主题"
+            @change="draft.theme = ($event.target as HTMLSelectElement).value === 'dark' ? 'dark' : 'light'"
+          >
             <option value="light">浅色</option>
             <option value="dark">暗色</option>
           </select>
@@ -241,6 +350,15 @@ function resetAll(): void {
 .num-row > input {
   flex: 1;
   min-width: 0;
+}
+
+.num-row > input.time-input {
+  flex: 0 0 62px;
+}
+
+.time-preview {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .num-sep {

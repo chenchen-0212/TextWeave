@@ -252,12 +252,21 @@ export function sanitizeConfig(
 
   // 问答版式：字段都是标量，沿用同一套夹取规则
   const qaCfg = obj(src.qa)
+  const qp = obj(qaCfg.padding)
   const qa: StyleConfig['qa'] = {
     // 正文字号按 704 宽参考稿记，范围放宽到 8~200 以适配自定义画布
     bodyFontSize: num(qaCfg.bodyFontSize, d.qa.bodyFontSize, 8, 200),
-    minBodyFontSize: num(qaCfg.minBodyFontSize, d.qa.minBodyFontSize, 6, 100),
     titleFontSize: num(qaCfg.titleFontSize, d.qa.titleFontSize, 8, 200),
     paragraphIndent: num(qaCfg.paragraphIndent, d.qa.paragraphIndent, 0, 60),
+    lineHeightRatio: num(qaCfg.lineHeightRatio, d.qa.lineHeightRatio, 1.05, 3),
+    paragraphSpacingRatio: num(qaCfg.paragraphSpacingRatio, d.qa.paragraphSpacingRatio, 0, 3),
+    bodyGap: num(qaCfg.bodyGap, d.qa.bodyGap, 0, 200),
+    padding: {
+      top: int(qp.top, d.qa.padding.top, 0, 400),
+      right: int(qp.right, d.qa.padding.right, 0, 400),
+      bottom: int(qp.bottom, d.qa.padding.bottom, 0, 400),
+      left: int(qp.left, d.qa.padding.left, 0, 400),
+    },
     textColor: color(qaCfg.textColor, ''),
     secondaryColor: color(qaCfg.secondaryColor, ''),
     accentColor: color(qaCfg.accentColor, ''),
@@ -270,8 +279,6 @@ export function sanitizeConfig(
     bgAlpha: num(qaCfg.bgAlpha, d.qa.bgAlpha, 0, 1),
     showStatusBar: bool(qaCfg.showStatusBar, d.qa.showStatusBar),
     showNavBar: bool(qaCfg.showNavBar, d.qa.showNavBar),
-    showFloatButton: bool(qaCfg.showFloatButton, d.qa.showFloatButton),
-    showFooterBar: bool(qaCfg.showFooterBar, d.qa.showFooterBar),
   }
 
   // 对话版式：与论坛一样只在本机模板与历史里保留，不进分享码

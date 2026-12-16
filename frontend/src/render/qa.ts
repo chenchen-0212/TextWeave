@@ -1,8 +1,8 @@
-import type { Geometry, Page, QaMaterial, StyleConfig } from '../types'
+import type { Geometry, Page, QaMaterial, QaPageData, StyleConfig } from '../types'
 import { defaultQaConfig, forumPageBg } from '../types'
 import { withAlpha } from '../utils/color'
 
-import { qaFrame } from '../core/qaLayout'
+import { qaFrame, qaNavOffset } from '../core/qaLayout'
 import type { BackgroundSource } from './CanvasRenderer'
 import { applyFont } from './textPainter'
 
@@ -34,6 +34,7 @@ interface QaPalette {
   home: string
   status: string
   battery: string
+  batteryTrack: string
 }
 
 const LIGHT: QaPalette = {
@@ -51,8 +52,9 @@ const LIGHT: QaPalette = {
   pillFooter: '#F8F8FA',
   icon: '#383838',
   home: '#575757',
-  status: '#CD869B',
+  status: '#1A1A1A',
   battery: '#5B595A',
+  batteryTrack: '#8E8E93',
 }
 
 const DARK: QaPalette = {
@@ -70,8 +72,9 @@ const DARK: QaPalette = {
   pillFooter: '#1D1D20',
   icon: '#D8D8D8',
   home: '#D8D8D8',
-  status: '#CD869B',
+  status: '#F2F2F2',
   battery: '#BDBDBD',
+  batteryTrack: '#8E8E93',
 }
 
 /** 中文字身墨迹顶端到基线的距离 / 字号；不同字族不一样，drawQaPage 开头实测一次 */
@@ -255,6 +258,16 @@ function drawIcon(
   ctx.restore()
 }
 
+interface TextOpts {
+  maxWidth?: number
+  /** 宽度不够时缩小字号而不是截断 */
+  shrink?: boolean
+  /** 覆盖全局字距（状态栏时间按参考稿收紧） */
+  spacing?: number
+  /** 按墨迹垂直中心定位（忽略 inkTop） */
+  centerY?: number
+}
+
 /** 画一行文字：y 是墨迹顶端，与参考图的测量口径一致 */
 function drawText(
   ctx: CanvasRenderingContext2D,
@@ -266,18 +279,77 @@ function drawText(
   color: string,
   cfg: StyleConfig,
   align: CanvasTextAlign = 'left',
+  opts?: TextOpts,
 ): void {
   if (!text) return
-  applyFont(ctx, cfg.text.fontFamily, size, weight, color, cfg.text.letterSpacing)
+  const spacing = opts?.spacing ?? cfg.text.letterSpacing
+  applyFont(ctx, cfg.text.fontFamily, size, weight, color, spacing)
   // applyFont 用的是 top 基线，换成 alphabetic 才能按墨迹顶端定位
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = align
-  ctx.fillText(text, x, inkTop + size * ascent)
+  const out = opts?.maxWidth ? ellipsized(ctx, text, opts.maxWidth) : text
+  ctx.fillText(out, x, inkTop + size * ascent)
+}
+
+/**
+ * 正式墨迹顶端定位：数字/拉丁字母的墨迹比汉字矮，沿用汉字的 ascent
+ * 会整行掉下来，底栏数字和小图标挨在一起时最明显。
+ */
+function drawInkText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  inkTop: number,
+  size: number,
+  weight: number,
+  color: string,
+  cfg: StyleConfig,
+  align: CanvasTextAlign = 'left',
+  opts?: TextOpts,
+): void {
+  if (!text) return
+  const spacing = opts?.spacing ?? cfg.text.letterSpacing
+  applyFont(ctx, cfg.text.fontFamily, size, weight, color, spacing)
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = align
+  let out = text
+  if (opts?.maxWidth && opts.maxWidth > 0) {
+    const w = widthOf(ctx, out)
+    if (w > opts.maxWidth) {
+      if (opts.shrink) {
+        const fit = opts.maxWidth / w
+        // 缩到 0.6 仍放不下就不再继续压小，改为省略，避免出现不可读的蚂蚁字
+        size *= Math.max(0.6, fit)
+        applyFont(ctx, cfg.text.fontFamily, size, weight, color, spacing)
+        if (fit < 0.6) out = ellipsized(ctx, out, opts.maxWidth)
+      } else {
+        out = ellipsized(ctx, out, opts.maxWidth)
+      }
+    }
+  }
+  const m = ctx.measureText(out)
+  const a = m.actualBoundingBoxAscent || size * ascent
+  const d = m.actualBoundingBoxDescent || 0
+  const baseline = opts?.centerY != null ? opts.centerY + (a - d) / 2 : inkTop + a
+  ctx.fillText(out, x, baseline)
 }
 
 /** 量一段文字的宽度（沿用当前 ctx 的字体与字距） */
 function widthOf(ctx: CanvasRenderingContext2D, text: string): number {
   return ctx.measureText(text).width
+}
+
+/** 放不下时从末尾截断并补省略号；调用前 ctx 已设好字体 */
+function ellipsized(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (maxWidth <= 0) return ''
+  if (widthOf(ctx, text) <= maxWidth) return text
+  const chars = Array.from(text)
+  while (chars.length > 1) {
+    chars.pop()
+    const next = `${chars.join('').trimEnd()}…`
+    if (widthOf(ctx, next) <= maxWidth) return next
+  }
+  return '…'
 }
 
 function roundRect(
@@ -387,32 +459,28 @@ export function drawQaPage(
     ctx.restore()
   }
 
-  // ---- 状态栏 ----
-  if (qa.showStatusBar) {
-    drawText(ctx, material.time || '9:41', px(46), px(33), px(27), 600, palette.status, cfg)
-    drawIcon(ctx, 'notify', 105, 34, scale, '#A8C4B8')
-    drawIcon(ctx, 'dots', 138, 40, scale, palette.status)
-    drawIcon(ctx, 'mute', 459, 29, scale, palette.status)
-    // 双卡 5G：文字在左上、信号条在右下
-    for (const [tx, bx] of [
-      [492, 505],
-      [533, 546],
-    ]) {
-      drawText(ctx, '5G', px(tx), px(30), px(13), 700, palette.status, cfg)
-      drawIcon(ctx, 'signal', bx, 38, scale, palette.status)
-    }
-    drawIcon(ctx, 'wifi', 576, 32, scale, palette.status)
-    drawBattery(ctx, 617, 31, scale, palette, material.battery || '85', cfg)
+  // 续页只排正文，不再画状态栏 / 导航栏 / 标题 / 作者栏 / 赞同行
+  if (data.continued) {
+    drawQaBody(ctx, data, cfg, bodyColor, px)
+    return
   }
+
+  // ---- 状态栏（苹果风格）----
+  if (qa.showStatusBar) drawAppleStatusBar(ctx, material, palette, cfg, scale)
 
   // ---- 导航栏 ----
   if (qa.showNavBar) {
-    drawIcon(ctx, 'back', 29, 100, scale, palette.icon)
-    drawIcon(ctx, 'invite', 366, 105, scale, accent)
-    drawText(ctx, material.navInvite || '邀请回答', px(395), px(105), px(23), 400, accent, cfg)
-    drawIcon(ctx, 'write', 513, 105, scale, accent)
-    drawText(ctx, material.navWrite || '写回答', px(544), px(105), px(23), 400, accent, cfg)
-    drawIcon(ctx, 'search', 638, 100, scale, palette.icon)
+    const navY = qaNavOffset(cfg)
+    drawIcon(ctx, 'back', 29, 100 + navY, scale, palette.icon)
+    drawIcon(ctx, 'invite', 366, 105 + navY, scale, accent)
+    drawText(ctx, material.navInvite || '邀请回答', px(395), px(105 + navY), px(23), 400, accent, cfg, 'left', {
+      maxWidth: px(513 - 10 - 395),
+    })
+    drawIcon(ctx, 'write', 513, 105 + navY, scale, accent)
+    drawText(ctx, material.navWrite || '写回答', px(544), px(105 + navY), px(23), 400, accent, cfg, 'left', {
+      maxWidth: px(638 - 10 - 544),
+    })
+    drawIcon(ctx, 'search', 638, 100 + navY, scale, palette.icon)
   }
 
   // ---- 标题：换行已在 core 里算好，这里只按行画 ----
@@ -422,20 +490,37 @@ export function drawQaPage(
     titleY += frame.titleLineHeight
   }
 
-  // ---- 平台 · 回答数 · 关注数 › ----
-  drawPlatformLine(ctx, frame, material, secondary, cfg, scale)
-
   // ---- 第一条分割线 ----
   ctx.fillStyle = palette.dividerTop
   ctx.fillRect(0, frame.dividerTopY, W, Math.max(1, px(1.5)))
 
   // ---- 作者栏 ----
   const avatarTop = frame.avatarTop
+  const followPillX = px(489)
   drawAvatar(ctx, material, avatar, px(28), avatarTop, px(65), palette, cfg, dark)
-  drawText(ctx, material.author, px(110), avatarTop + px(2), px(25.5), 600, titleColor, cfg)
-  drawIcon(ctx, 'badge', 174, 333 + (avatarTop - px(334)) / scale, scale, palette.badge)
+  // 徽标跟在昵称后面，昵称过长时截断，避免压住徽标或关注按钮
+  const nameSize = px(25.5)
+  const badgeGap = px(12)
+  const badgeW = ICONS.badge.w * scale
+  const maxNameW = Math.max(0, followPillX - px(12) - badgeGap - badgeW - px(110))
+  applyFont(ctx, cfg.text.fontFamily, nameSize, 600, titleColor, cfg.text.letterSpacing)
+  const authorText = ellipsized(ctx, material.author, maxNameW)
+  const authorW = widthOf(ctx, authorText)
+  drawText(ctx, authorText, px(110), avatarTop + px(2), nameSize, 600, titleColor, cfg)
+  drawIcon(
+    ctx,
+    'badge',
+    (px(110) + authorW + badgeGap) / scale,
+    333 + (avatarTop - px(334)) / scale,
+    scale,
+    palette.badge,
+  )
   if (material.bio) {
-    drawText(ctx, material.bio, px(109), avatarTop + px(42), px(22.4), 400, palette.bio, cfg)
+    const bioSize = px(22.4)
+    const maxBioW = Math.max(0, followPillX - px(10) - px(109))
+    applyFont(ctx, cfg.text.fontFamily, bioSize, 400, palette.bio, cfg.text.letterSpacing)
+    const bio = ellipsized(ctx, material.bio, maxBioW)
+    drawText(ctx, bio, px(109), avatarTop + px(42), bioSize, 400, palette.bio, cfg)
   }
   drawFollowPill(ctx, frame, material, palette, cfg, scale)
   drawIcon(ctx, 'share', 636, 352 + (avatarTop - px(334)) / scale, scale, palette.icon)
@@ -443,83 +528,41 @@ export function drawQaPage(
   // ---- 赞同行 ----
   drawVoteLine(ctx, frame, material, secondary, accent, cfg, scale)
 
-  // ---- 正文：按 core 给的坐标逐行画，越界部分裁掉 ----
+  // ---- 正文：按 core 给的坐标逐行画 ----
+  drawQaBody(ctx, data, cfg, bodyColor, px)
+}
+
+/** 画当前页的正文块（第一页与续页共用） */
+function drawQaBody(
+  ctx: CanvasRenderingContext2D,
+  data: QaPageData,
+  cfg: StyleConfig,
+  bodyColor: string,
+  px: (v: number) => number,
+): void {
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, frame.bodyTop - px(4), W, Math.max(0, frame.bodyBottom - frame.bodyTop + px(8)))
+  ctx.rect(0, data.bodyTop - px(4), cfg.canvas.width, Math.max(0, data.bodyHeight + px(8)))
   ctx.clip()
   applyFont(ctx, cfg.text.fontFamily, data.bodyFontSize, cfg.text.fontWeight, bodyColor, cfg.text.letterSpacing)
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
   // 行高与段间距都与 core 的测量一致：行高按字号比例，段距同理
-  const paraGap = Math.round(data.bodyFontSize * (34 / 30.25))
+  const qa = cfg.qa ?? defaultQaConfig()
+  const paraGap = Math.round(data.bodyFontSize * qa.paragraphSpacingRatio)
   let y = data.bodyTop
-  for (const para of data.paragraphs) {
+  for (let pi = 0; pi < data.paragraphs.length; pi++) {
+    const para = data.paragraphs[pi]
+    const indentFirst = data.indentFirst?.[pi] ?? true
     for (let i = 0; i < para.length; i++) {
-      // 段首行按配置右移缩进，其余行贴着左边距
-      const x = data.bodyX + (i === 0 ? data.indent : 0)
+      // 段首行按配置右移缩进；跨页续接的半段不再缩进
+      const x = data.bodyX + (i === 0 && indentFirst ? data.indent : 0)
       ctx.fillText(para[i].text, x, y + data.bodyFontSize * ascent)
       y += data.bodyLineHeight
     }
     y += paraGap
   }
   ctx.restore()
-
-  // ---- 底部分割线 + 互动底栏 ----
-  ctx.fillStyle = palette.dividerBottom
-  ctx.fillRect(0, frame.dividerBottomY, W, Math.max(1, px(2)))
-  if (qa.showFooterBar) drawFooter(ctx, frame, material, palette, cfg, scale, avatar)
-
-  // ---- Home 指示条 ----
-  ctx.fillStyle = palette.home
-  roundRect(ctx, px(229), frame.homeTop, px(246), px(8), px(4))
-  ctx.fill()
-
-  // ---- 浮层「收起」按钮（可选）----
-  if (qa.showFloatButton) {
-    const d = px(68)
-    const cx = px(644)
-    const cy = px(410)
-    ctx.save()
-    ctx.shadowColor = 'rgba(0,0,0,0.14)'
-    ctx.shadowBlur = px(9)
-    ctx.shadowOffsetY = px(1)
-    ctx.fillStyle = '#FFFFFF'
-    ctx.beginPath()
-    ctx.arc(cx, cy, d / 2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
-    drawIcon(ctx, 'float', 644 - 15, 410 - 15, scale, '#2B2B2B')
-  }
-}
-
-/** 「平台 · 991 个回答 · 1702 个关注 ›」：分段量宽后按参考稿间距顺序排 */
-function drawPlatformLine(
-  ctx: CanvasRenderingContext2D,
-  frame: ReturnType<typeof qaFrame>,
-  material: QaMaterial,
-  color: string,
-  cfg: StyleConfig,
-  scale: number,
-): void {
-  const size = 23 * scale
-  const segs: Array<{ text: string; gap: number }> = []
-  if (material.platform) segs.push({ text: material.platform, gap: 11 })
-  if (material.answers) segs.push({ text: '·', gap: 12 }, { text: `${material.answers} 个回答`, gap: 12 })
-  if (material.followers) segs.push({ text: '·', gap: 12 }, { text: `${material.followers} 个关注`, gap: 15 })
-  if (segs.length === 0) return
-
-  applyFont(ctx, cfg.text.fontFamily, size, 400, color, cfg.text.letterSpacing)
-  ctx.textBaseline = 'alphabetic'
-  ctx.textAlign = 'left'
-  let x = 29 * scale
-  const baseline = frame.subtitleTop + size * ascent
-  for (const s of segs) {
-    ctx.fillText(s.text, x, baseline)
-    x += widthOf(ctx, s.text) + s.gap * scale
-  }
-  // 末尾小箭头与文字基线对齐
-  drawIcon(ctx, 'chev', x / scale, (frame.subtitleTop + 4 * scale) / scale, scale, color)
 }
 
 /** 「已关注」胶囊；未关注时是强调色实心按钮 */
@@ -575,48 +618,63 @@ function drawVoteLine(
   applyFont(ctx, cfg.text.fontFamily, 22.4 * scale, 400, secondary, cfg.text.letterSpacing)
   const tailX = textX + widthOf(ctx, '人赞同了该回答')
   drawIcon(ctx, 'chev', tailX / scale + 4, y / scale + 4, scale, secondary)
+  const leftEnd = tailX + 11 * scale
 
   if (material.viewers) {
-    drawIcon(ctx, 'headset', 563, y / scale + 1, scale, accent)
-    drawText(ctx, material.viewers, 592 * scale, y, 22.4 * scale, 400, accent, cfg)
+    // 右侧提示按右边距右对齐，文案过长时截断，避免贴边被裁或撞上左侧赞同行
+    const rightEdge = frame.width - 8 * scale
+    const gap = 8 * scale
+    const headsetW = ICONS.headset.w * scale
+    const maxTextW = Math.max(0, rightEdge - leftEnd - 12 * scale - gap - headsetW)
+    const viewersSize = 22.4 * scale
+    applyFont(ctx, cfg.text.fontFamily, viewersSize, 400, accent, cfg.text.letterSpacing)
+    const viewers = ellipsized(ctx, material.viewers, maxTextW)
+    const viewersW = widthOf(ctx, viewers)
+    drawText(ctx, viewers, rightEdge, y, viewersSize, 400, accent, cfg, 'right')
+    const headsetRefX = (rightEdge - viewersW - gap) / scale - ICONS.headset.w
+    drawIcon(ctx, 'headset', headsetRefX, y / scale + 1, scale, accent)
   }
 }
 
-/** 底栏：头像胶囊 + 五个互动图标 + 数字 */
-function drawFooter(
+/** 状态栏时间只显示到分钟，并按 24 小时制限制在 00:00–23:59 */
+function formatStatusTime(raw: string): string {
+  const m = raw.trim().match(/^(\d{1,2})\s*[:：]\s*(\d{1,2})/)
+  if (!m) return '9:41'
+  const hour = Math.max(0, Math.min(23, Number(m[1])))
+  const minute = Math.max(0, Math.min(59, Number(m[2])))
+  return `${hour}:${String(minute).padStart(2, '0')}`
+}
+
+/** 苹果风格状态栏：左侧时间，右侧信号 / Wi‑Fi / 带电量数字的电池 */
+function drawAppleStatusBar(
   ctx: CanvasRenderingContext2D,
-  frame: ReturnType<typeof qaFrame>,
   material: QaMaterial,
   palette: QaPalette,
   cfg: StyleConfig,
   scale: number,
-  avatar?: BackgroundSource | null,
 ): void {
-  const top = frame.footerTop
-  const pillH = 61 * scale
+  const color = palette.status
+  const centerY = 41.5 * scale
+
+  drawInkText(ctx, formatStatusTime(material.time), 46 * scale, 0, 27 * scale, 600, color, cfg, 'left', {
+    spacing: -0.4 * scale,
+    centerY,
+  })
+
+  // 信号：四格递增圆角竖条，整体垂直中心与电池对齐
+  const heights = [6, 9.5, 13, 16]
+  const bottom = 49.5
   ctx.save()
-  roundRect(ctx, 28 * scale, top, 135 * scale, pillH, pillH / 2)
-  ctx.fillStyle = palette.pillFooter
-  ctx.fill()
+  ctx.fillStyle = color
+  for (let i = 0; i < heights.length; i++) {
+    const h = heights[i]
+    roundRect(ctx, (535 + i * 6.7) * scale, (bottom - h) * scale, 4.2 * scale, h * scale, 1.3 * scale)
+    ctx.fill()
+  }
   ctx.restore()
 
-  drawAvatar(ctx, material, avatar, 28 * scale, top, pillH, palette, cfg, palette.pageBg === DARK.pageBg)
-  drawText(ctx, material.author, 102 * scale, top + 21 * scale, 20 * scale, 600, palette.title, cfg)
-
-  // [图标, 参考稿 x, 相对底栏顶端的参考稿 y, 数字, 数字参考稿 x, 数字相对顶端 y]
-  const items: Array<[string, number, number, string, number, number]> = [
-    ['up', 301, 6, material.up, 325, 3],
-    ['down', 387, 14, '', 0, 0],
-    ['star', 474, 6, material.star, 495, 3],
-    ['comment', 561, 6, material.comment, 582, 3],
-    ['more', 651, 18, '', 0, 0],
-  ]
-  for (const [name, ix, iy, count, cx, cy] of items) {
-    drawIcon(ctx, name, ix, iy + frame.footerTop / scale, scale, palette.icon)
-    if (count) {
-      drawText(ctx, count, cx * scale, top + cy * scale, 20 * scale, 400, palette.icon, cfg)
-    }
-  }
+  drawIcon(ctx, 'wifi', 572, 30.5, scale, color)
+  drawBattery(ctx, 617, 32, scale, palette, material.battery || '85', cfg)
 }
 
 function drawBattery(
@@ -628,21 +686,33 @@ function drawBattery(
   text: string,
   cfg: StyleConfig,
 ): void {
+  const raw = text.trim()
+  const pct = Math.max(0, Math.min(100, Number.parseFloat(raw) || 0))
+  const w = 36
+  const h = 19
+  const r = 5
   ctx.save()
   ctx.translate(refX * scale, refY * scale)
   ctx.scale(scale, scale)
-  ctx.strokeStyle = palette.battery
-  ctx.lineWidth = 2.2
-  ctx.beginPath()
-  ctx.roundRect(1.4, 1.4, 33.2, 19.8, 5.4)
-  ctx.stroke()
-  ctx.lineWidth = 1.8
-  for (const cx of [7.2, 28.8]) {
-    ctx.beginPath()
-    ctx.arc(cx, 23.2, 2.4, 0, Math.PI * 2)
-    ctx.stroke()
-  }
+  // 电池右侧小凸点
+  ctx.fillStyle = palette.batteryTrack
+  roundRect(ctx, w + 1.2, (h - 8) / 2, 2.2, 8, 1.1)
+  ctx.fill()
+  // 底槽 + 按电量比例填充
+  roundRect(ctx, 0, 0, w, h, r)
+  ctx.fillStyle = palette.batteryTrack
+  ctx.fill()
+  ctx.save()
+  roundRect(ctx, 0, 0, w, h, r)
+  ctx.clip()
+  ctx.fillStyle = palette.status
+  ctx.fillRect(0, 0, (w * pct) / 100, h)
   ctx.restore()
-  // 电量数字压在电池框内，用的是强调色而不是描边色
-  drawText(ctx, text, (refX + 18) * scale, (refY + 4) * scale, 17.5 * scale, 600, palette.status, cfg, 'center')
+  ctx.restore()
+  // 电量数字压在电池框内，按墨迹中心与电池中心对齐
+  drawInkText(ctx, raw || '0', (refX + w / 2) * scale, 0, 16.5 * scale, 700, palette.pageBg, cfg, 'center', {
+    maxWidth: 32 * scale,
+    shrink: true,
+    centerY: (refY + h / 2) * scale,
+  })
 }

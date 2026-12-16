@@ -2009,6 +2009,83 @@ export const useAppStore = defineStore('app', () => {
     { deep: true },
   )
 
+  /** 问答素材生成成功后存档，历史记录里可直接复现这份材料。 */
+  function recordQaGeneration(style: string, material: QaMaterial): void {
+    const sourceText = text.value.slice(0, HISTORY_TEXT_LIMIT)
+    const sourceHash = hashSourceText(text.value)
+    const entry: HistoryEntry = {
+      id: `his-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: Date.now(),
+      pages: 0,
+      sizeLabel: '',
+      outDir: '',
+      book: cfg.export.book,
+      channel: cfg.channel.name,
+      text: sourceText,
+      sourceText,
+      sourceHash,
+      form: 'qa',
+      style,
+      qa: JSON.parse(JSON.stringify(material)) as QaMaterial,
+      bgPath: bgPath.value,
+      bgName: bgName.value,
+      config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
+    }
+    const key = historyKeyOf(entry)
+    const same = exportHistory.value.find(
+      (h) =>
+        h.form === 'qa' &&
+        !h.outDir &&
+        h.style === style &&
+        historyKeyOf(h) === key,
+    )
+    exportHistory.value = [
+      entry,
+      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
+    ]
+    persistHistory()
+  }
+
+  /** 问答材料改动后回写历史快照；没有生成记录时补一条。 */
+  function updateQaHistory(style: string, material: QaMaterial): void {
+    const book = cfg.export.book.trim()
+    const sourceHash = hashSourceText(text.value)
+    const idx = exportHistory.value.findIndex(
+      (h) =>
+        h.form === 'qa' &&
+        h.style === style &&
+        !h.outDir &&
+        workNameOf(h) === book &&
+        sourceHashOf(h) === sourceHash,
+    )
+    if (idx < 0) {
+      recordQaGeneration(style, material)
+      return
+    }
+    const entry = exportHistory.value[idx]
+    exportHistory.value = exportHistory.value.map((h, i) =>
+      i === idx
+        ? { ...entry, qa: JSON.parse(JSON.stringify(material)) as QaMaterial }
+        : h,
+    )
+    persistHistory()
+  }
+
+  let qaHistoryTimer: number | undefined
+  watch(
+    qaMaterial,
+    (m) => {
+      if (!m) return
+      if (qaHistoryTimer !== undefined) clearTimeout(qaHistoryTimer)
+      qaHistoryTimer = window.setTimeout(() => {
+        qaHistoryTimer = undefined
+        const current = qaMaterial.value
+        if (current) updateQaHistory(textStyle.value, current)
+      }, 600)
+    },
+    { deep: true },
+  )
+
   /**
    * 编辑保存后更新这次的生成快照（只动没有导出目录的生成记录），
    * 让后来补生成的书评也能在历史里复现；没有生成记录时补一条。
@@ -2440,6 +2517,8 @@ export const useAppStore = defineStore('app', () => {
     updateForumHistory,
     recordChatGeneration,
     updateChatHistory,
+    recordQaGeneration,
+    updateQaHistory,
     removeHistory,
     removeHistoryGroup,
     clearHistory,

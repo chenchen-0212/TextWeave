@@ -487,6 +487,7 @@ export const useAIStore = defineStore('ai', () => {
       // 「原文」风格：回答正文逐字用原文，模型只决定问题标题与数字
       const material: QaMaterial = parseQaMaterial(raw, style === ORIGINAL_STYLE ? article : '')
       app.setQaResult(style, material)
+      app.recordQaGeneration(style, material)
       recordLog({
         kind: 'qa',
         title: material.title,

@@ -48,8 +48,9 @@ const QA_PROMPT = `
 - 不得增加原文没有的人物、事件、关系与关键事实。
 
 # 输出要求
+状态栏时间按 24 小时制填写「时:分」（小时 0–23、分钟 0–59）。
 只输出一个 JSON 对象，不要输出 Markdown 代码块或额外解释：
-{"title":"问题标题","answers":"991","followers":"1702","author":"回答者昵称","bio":"一句话签名","votes":"45","body":"回答正文，段落之间用\\n\\n分隔","up":"45","star":"33","comment":"14","viewers":"1 人正在看"}
+{"title":"问题标题","answers":"991","followers":"1702","author":"回答者昵称","bio":"一句话签名","votes":"45","body":"回答正文，段落之间用\\n\\n分隔","up":"45","star":"33","comment":"14","viewers":"1 人正在看","time":"18:33","battery":"85"}
 `.trim()
 
 /**
@@ -72,8 +73,9 @@ const ORIGINAL_PROMPT = `
 - 昵称要像真实用户，2～4 个汉字，不要用真实人名。
 
 # 输出要求
+状态栏时间按 24 小时制填写「时:分」（小时 0–23、分钟 0–59）。
 只输出一个 JSON 对象，不要输出 Markdown 代码块或额外解释：
-{"title":"问题标题","answers":"991","followers":"1702","author":"昵称","bio":"一句话签名","votes":"45","body":"","up":"45","star":"33","comment":"14","viewers":"1 人正在看"}
+{"title":"问题标题","answers":"991","followers":"1702","author":"昵称","bio":"一句话签名","votes":"45","body":"","up":"45","star":"33","comment":"14","viewers":"1 人正在看","time":"18:33","battery":"85"}
 `.trim()
 
 /** 风格只调「怎么写」，不改结构 */

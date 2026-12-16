@@ -31,6 +31,37 @@ function count(v: unknown, fallback = ''): string {
   return num.slice(0, MAX_COUNT)
 }
 
+/** 状态栏时间统一成 24 小时制「时:分」，非法输入回退 */
+export function normalizeQaTime(v: unknown, fallback: string): string {
+  const s = typeof v === 'string' ? v.trim() : ''
+  const m = s.match(/^(\d{1,2})\s*[:：]\s*(\d{1,2})/)
+  if (!m) return fallback
+  const hour = Number(m[1])
+  const minute = Number(m[2])
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return fallback
+  }
+  return `${hour}:${String(minute).padStart(2, '0')}`
+}
+
+function generatedTime(o: Record<string, unknown>, fallback: string): string {
+  const direct = normalizeQaTime(o.time, '')
+  if (direct) return direct
+  const hour = Number(o.hour)
+  const minute = Number(o.minute)
+  if (
+    Number.isFinite(hour) &&
+    Number.isFinite(minute) &&
+    hour >= 0 &&
+    hour <= 23 &&
+    minute >= 0 &&
+    minute <= 59
+  ) {
+    return `${Math.trunc(hour)}:${String(Math.trunc(minute)).padStart(2, '0')}`
+  }
+  return fallback
+}
+
 export function normalizeQaMaterial(raw: unknown, bodyFallback = ''): QaMaterial | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
@@ -58,7 +89,7 @@ export function normalizeQaMaterial(raw: unknown, bodyFallback = ''): QaMaterial
     up: count(o.up, count(o.votes, d.up)),
     star: count(o.star, d.star),
     comment: count(o.comment, d.comment),
-    time: str(o.time, 8) || d.time,
+    time: generatedTime(o, d.time),
     battery: count(o.battery, d.battery),
     navInvite: str(o.navInvite, MAX_NAV) || d.navInvite,
     navWrite: str(o.navWrite, MAX_NAV) || d.navWrite,
@@ -106,7 +137,7 @@ export function trimQaMaterial(m: QaMaterial): QaMaterial {
     up: m.up.trim().slice(0, MAX_COUNT),
     star: m.star.trim().slice(0, MAX_COUNT),
     comment: m.comment.trim().slice(0, MAX_COUNT),
-    time: m.time.trim().slice(0, 8),
+    time: normalizeQaTime(m.time, defaultQaMaterial().time),
     battery: m.battery.trim().slice(0, MAX_COUNT),
     navInvite: m.navInvite.trim().slice(0, MAX_NAV),
     navWrite: m.navWrite.trim().slice(0, MAX_NAV),

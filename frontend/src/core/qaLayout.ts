@@ -1,4 +1,4 @@
-import type { Geometry, Line, Page, QaMaterial, QaPageData, StyleConfig } from '../types'
+import type { Geometry, Line, Page, QaMaterial, StyleConfig } from '../types'
 import { defaultQaConfig } from '../types'
 import type { FontMetrics } from './FontMetrics'
 import { breakIntoLines } from './lineBreaker'
@@ -8,48 +8,49 @@ import { buildCoverPages, buildDiagnostics, type LayoutOutput } from './layout'
 /**
  * 问答页的测量与排版。
  *
- * 与论坛/对话的根本区别：问答页是**一屏固定构图**（状态栏、导航栏、作者栏、
- * 互动底栏都按真机截图的比例固定），所以没有分页，只有「正文塞不塞得下」。
- * 塞不下就先缩字号，缩到下限还塞不下才裁掉末尾并回报行数。
+ * 第一页是固定构图（状态栏、导航栏、标题、作者栏、赞同行、正文），
+ * 正文从第一页中间开始排；装不下时按论坛帖子的块/行分页方式续到后续页，
+ * 续页只排正文，沿用同样的底色、边距、字号与行高。
  *
  * 所有尺寸都量自一张 704×1566 的参考截图，再按「画布宽 / 704」整体缩放；
- * 因此换任何画布预设，版式比例都不会变形，只有正文区高度会跟着变。
+ * 因此换任何画布预设，版式比例都不会变形。
  */
 
 /** 参考稿尺寸：下面所有常量都是这张图上的像素值 */
 export const QA_REF_WIDTH = 704
 export const QA_REF_HEIGHT = 1566
 
+/** 顶部占位：隐藏状态栏 / 导航栏时对应高度不再占位 */
+const CHROME = {
+  /** 状态栏与导航栏都隐藏时标题距顶留白 */
+  baseTop: 48,
+  statusBar: 64,
+  navBar: 77,
+} as const
+
 /** 参考稿里各元素相对「分割线 / 画布底部」的偏移（px） */
 const REF = {
-  /** 标题墨迹顶端 */
-  titleTop: 189,
-  /** 标题墨迹顶端 → 副标题墨迹顶端 */
-  titleToSubtitle: 57,
-  /** 副标题墨迹顶端 → 分割线 */
-  subtitleToDivider: 59,
+  /** 标题墨迹顶端（48 + 64 + 77 = 189） */
+  titleTop: CHROME.baseTop + CHROME.statusBar + CHROME.navBar,
+  /** 标题墨迹顶端 → 分割线（副标题行已移除，间距收在这一段） */
+  titleToDivider: 57,
   /** 分割线 → 作者头像顶端 */
   dividerToAvatar: 29,
   /** 分割线 → 赞同行墨迹顶端 */
   dividerToVote: 116,
-  /** 分割线 → 正文首行墨迹顶端 */
-  dividerToBody: 168,
-  /** 画布底部 → 第二条分割线 */
-  bottomToDivider: 115,
-  /** 画布底部 → 底栏胶囊顶端 */
-  bottomToFooter: 103,
-  /** 画布底部 → home 指示条顶端 */
-  bottomToHome: 18,
-  /** 正文区底边与第二条分割线的间距 */
-  bodyBottomGap: 10,
-  /** 正文行高 / 段间距，都是正文字号的倍数 */
-  lineHeightRatio: 47 / 30.25,
-  paragraphGapRatio: 34 / 30.25,
+  /** 赞同行自身高度（与默认间距相加后等于原正文起点 168） */
+  voteLineHeight: 24,
   /** 标题行高倍数 */
   titleLineHeightRatio: 1.35,
   /** 标题最多占两行，超出部分省略，避免把作者栏挤出画布 */
   titleMaxLines: 2,
 } as const
+
+/** 导航栏图标的纵向偏移（参考稿 px）：状态栏隐藏时整体上移填补空位 */
+export function qaNavOffset(cfg: StyleConfig): number {
+  const qa = cfg.qa ?? defaultQaConfig()
+  return qa.showStatusBar ? 0 : -CHROME.statusBar
+}
 
 export interface QaFrame {
   /** 画布宽 / 704 */
@@ -59,7 +60,6 @@ export interface QaFrame {
   /** 标题墨迹顶端 */
   titleTop: number
   titleLineHeight: number
-  subtitleTop: number
   dividerTopY: number
   avatarTop: number
   voteTop: number
@@ -67,29 +67,39 @@ export interface QaFrame {
   bodyLeft: number
   bodyWidth: number
   bodyBottom: number
-  dividerBottomY: number
-  footerTop: number
-  homeTop: number
 }
 
-/** 问答页几何：只有画布尺寸与正文字号参与，其余全是参考稿的比例。 */
+export interface QaContinuationFrame {
+  scale: number
+  bodyLeft: number
+  bodyWidth: number
+  bodyTop: number
+  bodyBottom: number
+}
+
+/** 问答页第一页几何：只有画布尺寸参与，其余全是参考稿的比例。 */
 export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
   const width = cfg.canvas.width
   const height = cfg.canvas.height
   const scale = width / QA_REF_WIDTH
   const qa = cfg.qa ?? defaultQaConfig()
+  const pad = qa.padding
 
   const titleLineHeight = Math.round(qa.titleFontSize * scale * REF.titleLineHeightRatio)
-  const titleTop = Math.round(REF.titleTop * scale)
-  const subtitleTop = titleTop + (titleLines - 1) * titleLineHeight + Math.round(REF.titleToSubtitle * scale)
-  const dividerTopY = subtitleTop + Math.round(REF.subtitleToDivider * scale)
+  const topChrome =
+    (qa.showStatusBar ? CHROME.statusBar : 0) + (qa.showNavBar ? CHROME.navBar : 0)
+  const titleTop = Math.round((CHROME.baseTop + topChrome) * scale)
+  const dividerTopY =
+    titleTop + (titleLines - 1) * titleLineHeight + Math.round(REF.titleToDivider * scale)
 
-  // 底栏贴底，正文区吃掉中间剩下的高度：9:16 与 9:20 只差在这里
-  const dividerBottomY = Math.round(height - REF.bottomToDivider * scale)
-
-  const bodyLeft = Math.round(30 * scale)
-  // 正文右边界 674 = 704 - 30；两侧等宽留白，与参考稿一致
-  const bodyWidth = Math.round((QA_REF_WIDTH - 60) * scale)
+  const bodyLeft = Math.round(pad.left * scale)
+  const bodyWidth = Math.max(
+    Math.round(40 * scale),
+    Math.round(width - (pad.left + pad.right) * scale),
+  )
+  const voteTop = dividerTopY + Math.round(REF.dividerToVote * scale)
+  const bodyTop = voteTop + Math.round((REF.voteLineHeight + qa.bodyGap) * scale)
+  const bodyBottom = Math.max(bodyTop + 1, height - Math.round(pad.bottom * scale))
 
   return {
     scale,
@@ -97,37 +107,44 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
     height,
     titleTop,
     titleLineHeight,
-    subtitleTop,
     dividerTopY,
     avatarTop: dividerTopY + Math.round(REF.dividerToAvatar * scale),
-    voteTop: dividerTopY + Math.round(REF.dividerToVote * scale),
-    bodyTop: dividerTopY + Math.round(REF.dividerToBody * scale),
+    voteTop,
+    bodyTop,
     bodyLeft,
     bodyWidth,
-    bodyBottom: dividerBottomY - Math.round(REF.bodyBottomGap * scale),
-    dividerBottomY,
-    footerTop: Math.round(height - REF.bottomToFooter * scale),
-    homeTop: Math.round(height - REF.bottomToHome * scale),
+    bodyBottom,
   }
 }
 
-/** 按段落切行；段首缩进用全角空格带入测量，换行时自然让出缩进宽度。 */
+/** 正文续页几何：上下留白取自边距配置，左右与第一页正文区对齐。 */
+export function qaContinuationFrame(cfg: StyleConfig): QaContinuationFrame {
+  const width = cfg.canvas.width
+  const scale = width / QA_REF_WIDTH
+  const qa = cfg.qa ?? defaultQaConfig()
+  const pad = qa.padding
+  const bodyLeft = Math.round(pad.left * scale)
+  const bodyWidth = Math.max(
+    Math.round(40 * scale),
+    Math.round(width - (pad.left + pad.right) * scale),
+  )
+  const bodyTop = Math.round(pad.top * scale)
+  const bodyBottom = Math.max(bodyTop + 1, cfg.canvas.height - Math.round(pad.bottom * scale))
+  return { scale, bodyLeft, bodyWidth, bodyTop, bodyBottom }
+}
+
+/** 按段落切行；缩进不参与测量，渲染层只移动每段首行的落笔位置。 */
 function wrapParas(
   body: string,
   size: number,
   weight: number,
   maxWidth: number,
-  indentPx: number,
   cfg: StyleConfig,
   metrics: FontMetrics,
 ): Line[][] {
-  // 缩进只影响首行落笔位置，不参与换行测量
-  void indentPx
   metrics.setFont(cfg.text.fontFamily, size, weight, cfg.text.letterSpacing)
   const out: Line[][] = []
   for (const para of splitParagraphs(body)) {
-    // 缩进不参与测量：整行按全宽换行，再由渲染层把段落首行右移。
-    // 用全角空格带缩进会吃掉整整一个字宽，11 段就能撑出好几行、白触发缩字号。
     const lines = breakIntoLines(para, metrics, { maxWidth }).lines.filter((l) => l.text.length > 0)
     if (lines.length > 0) out.push(lines)
   }
@@ -153,87 +170,141 @@ function wrapTitle(
   return kept
 }
 
-const heightOf = (paras: Line[][], lineHeight: number, paraGap: number): number => {
+interface QaParaChunk {
+  lines: Line[]
+  /** 段首首行才缩进；跨页续接的半段不再缩进 */
+  indentFirst: boolean
+}
+
+const usedHeightOf = (chunks: QaParaChunk[], lineHeight: number, gap: number): number => {
   let h = 0
-  for (let i = 0; i < paras.length; i++) {
-    h += paras[i].length * lineHeight
-    if (i < paras.length - 1) h += paraGap
+  for (let i = 0; i < chunks.length; i++) {
+    h += chunks[i].lines.length * lineHeight
+    if (i < chunks.length - 1) h += gap
   }
   return h
 }
 
 /**
- * 正文排版：先按基准字号试，塞不下就按面积比估一个更小的字号，再逐档微调。
- *
- * 估算是为了少跑几轮 measureText（正文长时一轮就是几千次测量）；
- * 微调保证结果落在真的塞得下的那一档，而不是算出来的近似值。
+ * 按行分页：整段优先放；单段超高时按行切开，并尽量不让页尾/页首留孤行。
+ * 第一页用问答固定构图里的正文可用高度，后续页用续页可用高度。
  */
-function fitBody(
-  body: string,
-  frame: QaFrame,
-  cfg: StyleConfig,
-  metrics: FontMetrics,
-): Pick<QaPageData, 'paragraphs' | 'bodyFontSize' | 'bodyLineHeight' | 'droppedLines'> {
-  const qa = cfg.qa ?? defaultQaConfig()
-  const availH = Math.max(0, frame.bodyBottom - frame.bodyTop)
-  const base = Math.max(6, qa.bodyFontSize * frame.scale)
-  const min = Math.max(4, Math.min(base, qa.minBodyFontSize * frame.scale))
-  const weight = cfg.text.fontWeight
-  const indent = qa.paragraphIndent * frame.scale
+function paginateParas(
+  paras: Line[][],
+  firstAvail: number,
+  contAvail: number,
+  lineHeight: number,
+  gap: number,
+  minOrphan: number,
+): QaParaChunk[][] {
+  const source: QaParaChunk[] = paras.map((lines) => ({ lines, indentFirst: true }))
+  const pages: QaParaChunk[][] = []
+  let pi = 0
+  let offset = 0
 
-  const build = (size: number): { paras: Line[][]; lineHeight: number; gap: number; h: number } => {
-    const lineHeight = Math.max(1, Math.round(size * REF.lineHeightRatio))
-    const gap = Math.round(size * REF.paragraphGapRatio)
-    const paras = wrapParas(body, size, weight, frame.bodyWidth, indent, cfg, metrics)
-    return { paras, lineHeight, gap, h: heightOf(paras, lineHeight, gap) }
-  }
+  while (pi < source.length) {
+    const avail = pages.length === 0 ? firstAvail : contAvail
+    const page: QaParaChunk[] = []
+    let used = 0
 
-  let size = base
-  let cur = build(size)
+    while (pi < source.length) {
+      const cur = source[pi]
+      const remaining = cur.lines.length - offset
+      const gapBefore = page.length > 0 ? gap : 0
+      const space = avail - used - gapBefore
+      const fit = Math.floor(space / lineHeight)
 
-  if (cur.h > availH) {
-    // 行数随字号平方倒数增长，用面积比估起始点，再逐档缩小
-    const guess = Math.max(min, Math.floor(base * Math.sqrt(availH / Math.max(1, cur.h)) * 2) / 2)
-    size = guess
-    cur = build(size)
-    while (cur.h > availH && size > min) {
-      size = Math.max(min, Math.round((size - 0.5) * 2) / 2)
-      cur = build(size)
+      if (fit >= remaining) {
+        page.push({
+          lines: cur.lines.slice(offset),
+          indentFirst: offset === 0 ? cur.indentFirst : false,
+        })
+        used += gapBefore + remaining * lineHeight
+        pi++
+        offset = 0
+        continue
+      }
+
+      if (fit <= 0) break
+
+      // 本页已有内容且整段挪到新页能放下：换页，不把段落拦腰切开
+      const freshFit = Math.floor(avail / lineHeight)
+      if (page.length > 0 && remaining <= freshFit) break
+
+      let take = fit
+      if (remaining - take > 0 && remaining - take < minOrphan) {
+        const adjusted = remaining - minOrphan
+        if (adjusted >= 1) take = adjusted
+        else if (page.length > 0) break
+      }
+      if (take < 1) break
+
+      page.push({
+        lines: cur.lines.slice(offset, offset + take),
+        indentFirst: offset === 0 ? cur.indentFirst : false,
+      })
+      used += gapBefore + take * lineHeight
+      offset += take
+      if (offset >= cur.lines.length) {
+        pi++
+        offset = 0
+      }
+      break
     }
-  }
 
-  // 缩到下限还塞不下：从末尾裁行，并如实回报裁掉多少行
-  let dropped = 0
-  if (cur.h > availH) {
-    const paras = cur.paras.map((p) => [...p])
-    let h = cur.h
-    while (h > availH && paras.length > 0) {
-      const lastIndex = paras.length - 1
-      const last = paras[lastIndex]
-      if (last.length > 1) {
-        last.pop()
-        h -= cur.lineHeight
-        dropped++
-      } else {
-        paras.pop()
-        h -= cur.lineHeight + (paras.length > 0 ? cur.gap : 0)
-        dropped++
+    if (page.length === 0) {
+      // 极端窄画布兜底：至少放一行，避免死循环或丢字
+      const cur = source[pi]
+      page.push({
+        lines: cur.lines.slice(offset, offset + 1),
+        indentFirst: offset === 0 ? cur.indentFirst : false,
+      })
+      offset++
+      if (offset >= cur.lines.length) {
+        pi++
+        offset = 0
       }
     }
-    cur = { ...cur, paras: paras.filter((p) => p.length > 0), h }
+    pages.push(page)
   }
+  return pages
+}
 
-  return {
-    paragraphs: cur.paras,
-    bodyFontSize: Math.round(size * 100) / 100,
-    bodyLineHeight: cur.lineHeight,
-    droppedLines: dropped,
-  }
+interface QaBodyLayout {
+  pageChunks: QaParaChunk[][]
+  size: number
+  lineHeight: number
+  paragraphGap: number
+}
+
+function layoutBody(
+  body: string,
+  frame: QaFrame,
+  contFrame: QaContinuationFrame,
+  cfg: StyleConfig,
+  metrics: FontMetrics,
+): QaBodyLayout {
+  const qa = cfg.qa ?? defaultQaConfig()
+  const size = Math.max(6, qa.bodyFontSize * frame.scale)
+  const lineHeight = Math.max(1, Math.round(size * qa.lineHeightRatio))
+  const paragraphGap = Math.round(size * qa.paragraphSpacingRatio)
+  const paras = wrapParas(body, size, cfg.text.fontWeight, frame.bodyWidth, cfg, metrics)
+  const firstAvail = Math.max(0, frame.bodyBottom - frame.bodyTop)
+  const contAvail = Math.max(0, contFrame.bodyBottom - contFrame.bodyTop)
+  const pageChunks = paginateParas(
+    paras,
+    firstAvail,
+    contAvail,
+    lineHeight,
+    paragraphGap,
+    Math.max(1, cfg.text.minOrphanLines || 1),
+  )
+  return { pageChunks, size, lineHeight, paragraphGap }
 }
 
 /**
- * 完整问答布局入口：封面页沿用现有实现，正文产出**恰好一页**问答页。
- * `material` 为空时整份输出为空，绝不拿原文冒充回答。
+ * 完整问答布局入口：封面页沿用现有实现，问答页第一页为固定构图，
+ * 正文溢出时按帖子式分页续出后续页。`material` 为空时整份输出为空。
  */
 export function buildQaLayout(
   material: QaMaterial | null,
@@ -244,8 +315,6 @@ export function buildQaLayout(
   const qa = cfg.qa ?? defaultQaConfig()
   const pages: Page[] = []
   let idx = 0
-  let droppedLines = 0
-  let usedFontSize = qa.bodyFontSize
 
   if (material) {
     for (const cover of buildCoverPages(cfg, metrics)) {
@@ -257,49 +326,61 @@ export function buildQaLayout(
     const probe = qaFrame(cfg, 1)
     const titleLines = wrapTitle(material.title, titleSize, probe.bodyWidth, cfg, metrics)
     const frame = qaFrame(cfg, Math.max(1, titleLines.length))
+    const contFrame = qaContinuationFrame(cfg)
+    const laid = layoutBody(material.body, frame, contFrame, cfg, metrics)
+    // 正文为空时也保留第一页问答页，方便用户看到固定构图
+    const pageChunks: QaParaChunk[][] = laid.pageChunks.length > 0 ? laid.pageChunks : [[]]
 
-    const fitted = fitBody(material.body, frame, cfg, metrics)
-    droppedLines = fitted.droppedLines
-    usedFontSize = fitted.bodyFontSize
+    for (let i = 0; i < pageChunks.length; i++) {
+      const first = i === 0
+      const chunks = pageChunks[i]
+      const bodyTop = first ? frame.bodyTop : contFrame.bodyTop
+      const bodyHeight = first
+        ? Math.max(0, frame.bodyBottom - frame.bodyTop)
+        : Math.max(0, contFrame.bodyBottom - contFrame.bodyTop)
+      pages.push({
+        index: idx++,
+        kind: 'qa',
+        blocks: [],
+        qa: {
+          scale: frame.scale,
+          bodyFontSize: laid.size,
+          bodyLineHeight: laid.lineHeight,
+          indent: qa.paragraphIndent * frame.scale,
+          bodyX: frame.bodyLeft,
+          bodyTop,
+          bodyWidth: frame.bodyWidth,
+          bodyHeight,
+          paragraphs: chunks.map((c) => c.lines),
+          indentFirst: chunks.map((c) => c.indentFirst),
+          titleLines: first ? titleLines : [],
+          droppedLines: 0,
+          continued: !first,
+        },
+        qaMaterial: material,
+        usedHeight: usedHeightOf(chunks, laid.lineHeight, laid.paragraphGap),
+      })
+    }
 
+    const firstAvail = Math.max(0, frame.bodyBottom - frame.bodyTop)
+    const contAvail = Math.max(0, contFrame.bodyBottom - contFrame.bodyTop)
     const geo: Geometry = {
-      fontSize: Math.round(qa.bodyFontSize),
+      fontSize: Math.round(laid.size),
       padding: frame.bodyLeft,
       maskPadX: 0,
       maskPadY: 0,
       availW: frame.bodyWidth,
-      availH: Math.max(0, frame.bodyBottom - frame.bodyTop),
-      lineHeight: fitted.bodyLineHeight,
-      paragraphSpacing: Math.round(fitted.bodyFontSize * REF.paragraphGapRatio),
+      availH: Math.max(firstAvail, contAvail),
+      lineHeight: laid.lineHeight,
+      paragraphSpacing: laid.paragraphGap,
     }
-
-    pages.push({
-      index: idx++,
-      kind: 'qa',
-      blocks: [],
-      qa: {
-        scale: frame.scale,
-        bodyFontSize: fitted.bodyFontSize,
-        bodyLineHeight: fitted.bodyLineHeight,
-        indent: qa.paragraphIndent * frame.scale,
-        bodyX: frame.bodyLeft,
-        bodyTop: frame.bodyTop,
-        bodyWidth: frame.bodyWidth,
-        bodyHeight: Math.max(0, frame.bodyBottom - frame.bodyTop),
-        paragraphs: fitted.paragraphs,
-        titleLines,
-        droppedLines: fitted.droppedLines,
-      },
-      qaMaterial: material,
-      usedHeight: Math.max(0, frame.bodyBottom - frame.bodyTop),
-    })
 
     const diag = buildDiagnostics(pages, geo, {
       splitParagraphs: 0,
       fixes: 0,
-      violated: droppedLines > 0,
+      violated: false,
       tightenedSpacing: false,
-      fontSize: fitted.bodyFontSize,
+      fontSize: laid.size,
       elapsedMs: performance.now() - started,
     })
 
@@ -307,13 +388,14 @@ export function buildQaLayout(
       pages,
       diag,
       geometry: geo,
-      fontSize: fitted.bodyFontSize,
+      fontSize: laid.size,
       totalPages: pages.length,
-      message: droppedLines > 0 ? `正文超出问答页高度，末尾 ${droppedLines} 行未显示` : '',
-      violated: droppedLines > 0,
+      message: '',
+      violated: false,
     }
   }
 
+  const usedFontSize = qa.bodyFontSize
   const geo: Geometry = {
     fontSize: Math.round(usedFontSize),
     padding: 0,
@@ -321,7 +403,7 @@ export function buildQaLayout(
     maskPadY: 0,
     availW: cfg.canvas.width,
     availH: cfg.canvas.height,
-    lineHeight: Math.round(usedFontSize * REF.lineHeightRatio),
+    lineHeight: Math.round(usedFontSize * qa.lineHeightRatio),
     paragraphSpacing: 0,
   }
 

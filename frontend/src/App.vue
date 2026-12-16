@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
           />
           <ForumColorParams v-if="store.outputForm === 'forum'" />
           <MaskParams v-if="store.outputForm === 'text'" />
-          <TextParams :mode="store.outputForm" />
+          <TextParams v-if="store.outputForm !== 'qa'" :mode="store.outputForm" />
           <ChatParams v-if="store.outputForm === 'chat'" />
           <QaParams v-if="store.outputForm === 'qa'" />
           <ConstraintParams v-if="store.outputForm === 'text'" />

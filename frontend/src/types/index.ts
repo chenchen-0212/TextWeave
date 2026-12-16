@@ -1089,14 +1089,20 @@ export interface QaMaterial {
 export interface QaConfig {
   /** 正文字号（以 704 宽的参考稿为基准，实际按画布宽度等比放大） */
   bodyFontSize: number
-  /** 正文字号自动收缩的下限；再塞不下就裁掉末尾并提示 */
-  minBodyFontSize: number
   /** 标题字号（同基准） */
   titleFontSize: number
   /** 段首缩进（同基准）；0 = 不缩进 */
   paragraphIndent: number
+  /** 正文行高倍数 */
+  lineHeightRatio: number
+  /** 段间距倍数（相对正文字号） */
+  paragraphSpacingRatio: number
+  /** 赞同行与正文之间的间距（同基准，按画布宽等比缩放） */
+  bodyGap: number
+  /** 正文区四周留白（同基准，按画布宽等比缩放） */
+  padding: ForumPadding
   textColor: string
-  /** 次要文字（作者签名、赞同行、"个回答"） */
+  /** 次要文字（作者签名、赞同行） */
   secondaryColor: string
   /** 链接色与强调色（导航栏动作、耳机图标） */
   accentColor: string
@@ -1105,17 +1111,17 @@ export interface QaConfig {
   bgAlpha: number
   showStatusBar: boolean
   showNavBar: boolean
-  /** 右下角「收起」浮层按钮。真机截图里常被它挡字，默认关闭 */
-  showFloatButton: boolean
-  showFooterBar: boolean
 }
 
 export function defaultQaConfig(): QaConfig {
   return {
     bodyFontSize: 30.25,
-    minBodyFontSize: 18,
     titleFontSize: 33.4,
     paragraphIndent: 8,
+    lineHeightRatio: 47 / 30.25,
+    paragraphSpacingRatio: 34 / 30.25,
+    bodyGap: 28,
+    padding: { top: 64, right: 30, bottom: 30, left: 30 },
     textColor: '',
     secondaryColor: '',
     accentColor: '',
@@ -1124,8 +1130,6 @@ export function defaultQaConfig(): QaConfig {
     bgAlpha: 1,
     showStatusBar: true,
     showNavBar: true,
-    showFloatButton: false,
-    showFooterBar: true,
   }
 }
 
@@ -1169,7 +1173,7 @@ export function defaultQaMaterial(): QaMaterial {
 export interface QaPageData {
   /** 相对 704×1566 参考稿的缩放比（= 画布宽 / 704） */
   scale: number
-  /** 实际使用的正文字号（已按可用高度收缩） */
+  /** 实际使用的正文字号 */
   bodyFontSize: number
   bodyLineHeight: number
   /** 段首缩进（逻辑像素），只移动每段首行的落笔位置 */
@@ -1181,10 +1185,14 @@ export interface QaPageData {
   bodyHeight: number
   /** 每个段落已换行后的行；空段落已剔除 */
   paragraphs: Line[][]
-  /** 标题已换行的行（最多两行，末行可能带省略号） */
+  /** 与 paragraphs 对齐：该段首行是否缩进（跨页续接的半段不再缩进） */
+  indentFirst?: boolean[]
+  /** 标题已换行的行（最多两行，末行可能带省略号）；续页为空 */
   titleLines: Line[]
-  /** 因为塞不下而被裁掉的行数（0 表示完整） */
+  /** 因为塞不下而被裁掉的行数（分页后恒为 0，保留字段兼容旧数据） */
   droppedLines: number
+  /** 正文溢出的续页：不再画状态栏 / 标题 / 作者栏，只续排正文 */
+  continued?: boolean
 }
 
 // ------------------------------------------------------------------ 布局树（core 层产出）

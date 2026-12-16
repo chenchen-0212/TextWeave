@@ -1080,7 +1080,7 @@ function testChatLayout() {
 
 
 function testQaLayout() {
-  console.log('\nK. 问答体：单页构型、自动缩字号、材料解析')
+  console.log('\nK. 问答体：首屏固定构图、超出续页、材料解析')
 
   const cfg = types.defaultConfig()
   cfg.canvas.width = 704
@@ -1090,30 +1090,56 @@ function testQaLayout() {
   const mat = types.defaultQaMaterial()
   const out = qaLayout.buildQaLayout(mat, cfg, m)
   const qpages = out.pages.filter((p) => p.kind === 'qa')
-  check('问答输出永远只有一页问答页', qpages.length === 1, String(qpages.length))
-  check('默认文案不触发缩字号', out.fontSize === cfg.qa.bodyFontSize, String(out.fontSize))
+  check('默认短文案只占一页问答页', qpages.length === 1, String(qpages.length))
+  check('问答正文使用配置字号', out.fontSize === cfg.qa.bodyFontSize, String(out.fontSize))
   check('默认文案不裁行', qpages[0].qa.droppedLines === 0, String(qpages[0].qa.droppedLines))
   check('页面上带着材料快照（渲染层不读 store）', qpages[0].qaMaterial === mat)
 
+  // 隐藏状态栏 / 导航栏时不保留原占位
+  const fullFrame = qaLayout.qaFrame(cfg, 1)
+  const noStatusCfg = types.defaultConfig()
+  noStatusCfg.canvas.width = 704
+  noStatusCfg.canvas.height = 1566
+  noStatusCfg.qa.showStatusBar = false
+  const noStatusFrame = qaLayout.qaFrame(noStatusCfg, 1)
+  check('隐藏状态栏后标题与正文上移', noStatusFrame.titleTop < fullFrame.titleTop && noStatusFrame.bodyTop < fullFrame.bodyTop)
+  const noNavCfg = types.defaultConfig()
+  noNavCfg.canvas.width = 704
+  noNavCfg.canvas.height = 1566
+  noNavCfg.qa.showNavBar = false
+  const noNavFrame = qaLayout.qaFrame(noNavCfg, 1)
+  check('隐藏导航栏后标题与正文上移', noNavFrame.titleTop < fullFrame.titleTop && noNavFrame.bodyTop < fullFrame.bodyTop)
+  const noneCfg = types.defaultConfig()
+  noneCfg.canvas.width = 704
+  noneCfg.canvas.height = 1566
+  noneCfg.qa.showStatusBar = false
+  noneCfg.qa.showNavBar = false
+  const noneFrame = qaLayout.qaFrame(noneCfg, 1)
+  check('两栏都隐藏时顶部留白最小', noneFrame.titleTop < noStatusFrame.titleTop && noneFrame.titleTop < noNavFrame.titleTop)
+
   const longBody = { ...mat, body: '这是一句很长很长的句子用来占位。'.repeat(160) }
   const out2 = qaLayout.buildQaLayout(longBody, cfg, m)
-  const qa2 = out2.pages.filter((p) => p.kind === 'qa')[0]
-  check('超长正文会缩字号', out2.fontSize < cfg.qa.bodyFontSize, String(out2.fontSize))
-  check('字号不会低于配置的下限', out2.fontSize >= cfg.qa.minBodyFontSize, String(out2.fontSize))
-  check('缩到下限仍放不下时裁行', qa2.qa.droppedLines > 0, String(qa2.qa.droppedLines))
-  check('裁行会留下可读提示', /未显示/.test(out2.message), out2.message)
+  const qa2 = out2.pages.filter((p) => p.kind === 'qa')
+  check('超长正文按帖子式分页续出多页', qa2.length > 1, String(qa2.length))
+  check('续页不再重复标题', qa2.slice(1).every((p) => p.qa.titleLines.length === 0))
+  check('续页标记 continued', qa2.slice(1).every((p) => p.qa.continued === true))
+  check('续页仍只排正文（paragraphs 非空）', qa2.slice(1).every((p) => p.qa.paragraphs.length > 0))
+  check('分页后不再裁行', qa2.every((p) => p.qa.droppedLines === 0))
+  check('完整分页不报溢出提示', out2.message === '' && out2.violated === false, out2.message)
 
   const none = qaLayout.buildQaLayout(null, cfg, m)
   check('没有材料时不产出问答页', none.pages.filter((p) => p.kind === 'qa').length === 0)
   check('没有材料时有提示文案', none.message.length > 0)
 
-  // 9:16 正文区更矮：仍然一页，字号只会更小或相等
+  // 9:16 正文区更矮：装不下的部分续到下一页，不缩字号也不裁行
   const cfg916 = types.defaultConfig()
   cfg916.canvas.width = 704
   cfg916.canvas.height = 1566 * (1920 / 2400)
   const short = qaLayout.buildQaLayout(mat, cfg916, m)
-  check('9:16 画布仍只出一页问答', short.pages.filter((p) => p.kind === 'qa').length === 1)
-  check('9:16 下正文字号不大于 9:20', short.fontSize <= out.fontSize, short.fontSize + ' vs ' + out.fontSize)
+  const qa916 = short.pages.filter((p) => p.kind === 'qa')
+  check('9:16 画布至少一页问答', qa916.length >= 1, String(qa916.length))
+  check('9:16 画布正文不缩字号', short.fontSize === cfg916.qa.bodyFontSize, String(short.fontSize))
+  check('9:16 画布超出的内容不裁掉', qa916.every((p) => p.qa.droppedLines === 0))
 
   // 材料解析：数字清洗、原文兜底
   const parsed = qaMaterial.parseQaMaterial(
@@ -1122,6 +1148,10 @@ function testQaLayout() {
   check('问答数字字段只留数字', parsed.answers === '12', parsed.answers)
   check('问答数字去掉加号', parsed.votes === '45', parsed.votes)
   check('缺省平台名回落到知乎', parsed.platform === '知乎', parsed.platform)
+  const timed = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '正文', time: '18:33:45' }))
+  check('问答时间只保留到分钟', timed.time === '18:33', timed.time)
+  const badTime = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '正文', time: '25:70' }))
+  check('问答时间按 24 小时制回退', /^([01]?\d|2[0-3]):[0-5]\d$/.test(badTime.time), badTime.time)
   const orig = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '模型改写' }), '原文正文')
   check('原文风格强制用兜底正文', orig.body === '原文正文', orig.body)
   const bad = (() => {

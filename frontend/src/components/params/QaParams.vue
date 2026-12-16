@@ -75,6 +75,8 @@ function resetAll(): void {
   cfg.qa.accentColor = ''
   cfg.qa.showStatusBar = true
   cfg.qa.showNavBar = true
+  cfg.qa.showQuestionTitle = true
+  cfg.qa.showAuthorBlock = true
 }
 </script>
 
@@ -230,6 +232,22 @@ function resetAll(): void {
           @change="cfg.qa.showNavBar = ($event.target as HTMLInputElement).checked"
         />
         <span>显示导航栏（返回 / 邀请回答 / 写回答 / 搜索）</span>
+      </label>
+      <label class="switch-row">
+        <input
+          :checked="cfg.qa.showQuestionTitle"
+          type="checkbox"
+          @change="cfg.qa.showQuestionTitle = ($event.target as HTMLInputElement).checked"
+        />
+        <span>显示问题标题</span>
+      </label>
+      <label class="switch-row">
+        <input
+          :checked="cfg.qa.showAuthorBlock"
+          type="checkbox"
+          @change="cfg.qa.showAuthorBlock = ($event.target as HTMLInputElement).checked"
+        />
+        <span>显示作者信息与赞同行</span>
       </label>
     </div>
 

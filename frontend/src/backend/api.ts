@@ -320,6 +320,13 @@ export interface GenerateCoverRequest {
   width: number
   height: number
   format: string
+  /** qa 时走问答模式专用提示词链路 */
+  mode?: 'qa'
+  title?: string
+  author?: string
+  style?: string
+  body?: string
+  pageProgress?: string
 }
 
 /** 生成结果：图片已由 Go 落盘，这里只拿路径与提示词。 */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 问答素材字段编辑：平台名、问题标题、回答者、签名、正文、各路数字都在本地草稿里改。
+ * 问答素材字段编辑：问题标题、回答者、签名、正文、各路数字都在本地草稿里改。
  *
  * 改动即自动保存（短延迟），关窗前再强制提交一次，避免最后几个字符丢掉。
  */
@@ -134,20 +134,6 @@ function resetAll(): void {
     @close="closeDialog"
   >
     <div class="field-stack">
-      <div class="field">
-        <div class="field-label">平台</div>
-        <div class="field-control">
-          <input
-            :value="draft.platform"
-            type="text"
-            maxlength="10"
-            placeholder="知乎"
-            title="仅用于左侧素材摘要，不显示在问答页上"
-            @input="draft.platform = ($event.target as HTMLInputElement).value"
-          />
-        </div>
-      </div>
-
       <div class="field">
         <div class="field-label">问题标题</div>
         <div class="field-control">
@@ -332,7 +318,7 @@ function resetAll(): void {
     </div>
 
     <template #footer>
-      <button class="btn ghost" type="button" title="把平台、标题、正文与数字恢复成样例" @click="resetAll">
+      <button class="btn ghost" type="button" title="把标题、正文与数字恢复成样例" @click="resetAll">
         恢复样例
       </button>
       <button class="btn primary" type="button" @click="closeDialog">完成</button>

@@ -25,7 +25,7 @@ import (
 )
 
 // Version 应用版本号，随构建可注入。
-var Version = "0.9.0"
+var Version = "0.9.1"
 
 // App 是暴露给前端的绑定对象。
 //
@@ -200,6 +200,9 @@ func (a *App) SaveAIConfig(raw string) error { return aicover.SaveRaw(raw) }
 func (a *App) GenerateCover(jobID string, req aicover.Request) (*aicover.Result, error) {
 	ctx, finish := aicover.Start(a.ctx, jobID)
 	defer finish()
+	if req.Mode == "qa" {
+		return aicover.RunQaCover(ctx, req)
+	}
 	return aicover.Run(ctx, req)
 }
 

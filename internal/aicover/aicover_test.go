@@ -78,10 +78,10 @@ func TestRetryable(t *testing.T) {
 
 func TestParseOptimizeText(t *testing.T) {
 	cases := map[string]string{
-		`{"text":"正文\n第二段"}`:           "正文\n第二段",
+		`{"text":"正文\n第二段"}`:              "正文\n第二段",
 		"```json\n{\"text\":\"正文\"}\n```": "正文",
-		"说明如下：\n{\"text\":\"正文\"}\n以上。":  "正文",
-		"不是 JSON 的正文":                  "不是 JSON 的正文",
+		"说明如下：\n{\"text\":\"正文\"}\n以上。":   "正文",
+		"不是 JSON 的正文":                     "不是 JSON 的正文",
 	}
 	for in, want := range cases {
 		if got := parseOptimizeText(in); got != want {
@@ -105,5 +105,73 @@ func TestTruncate(t *testing.T) {
 	got := truncate(long, 1000)
 	if len([]rune(got)) >= len(long) || !strings.Contains(got, "节选") {
 		t.Fatal("超预算正文应被截断并标注节选")
+	}
+}
+
+func TestQaCoverPromptFillsPlaceholders(t *testing.T) {
+	req := Request{
+		Title:        "不烧心的追妻火葬场是什么样？",
+		Author:       "雪糕",
+		PageProgress: "03 / 12",
+		Body: "救赎竹马的第十年，\n他依旧厌恶我。\n\n" +
+			"又一次冷脸摔了早餐，等我眼巴巴去哄他吃下时。\n\n" +
+			"我听见系统暴怒：【谁说你的任务是救赎他！】\n\n" +
+			"是竹马妈妈说，裴飞性子冷淡，需要我的救赎。\n\n" +
+			"所以我才会寸步不离照顾他，死皮赖脸缠着他。",
+	}
+	f := mergeQaCoverFields(qaCoverFields{}, false, req)
+	p := composeQaCoverPrompt(f)
+	for _, want := range []string{
+		"【问题标题】\n不烧心的追妻火葬场是什么样？",
+		"【作者昵称】\n雪糕",
+		"【页面进度】\n03 / 12",
+		"【进度占比】\n25%",
+		"【读者情绪】\n震惊",
+		"【读者吐槽】\n",
+		"【读者补充】\n",
+		"【回忆内容】\n是竹马妈妈说",
+		"救赎竹马的第十年",
+		"又一次冷脸摔了早餐",
+		"所以我才会寸步不离照顾他",
+		"读者吐槽卡片",
+		"禁止使用机器人头像",
+		"进度条的填充比例严格按【进度占比】绘制",
+		"文字内容 100% 准确",
+		"无乱码",
+	} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("提示词缺少内容 %q", want)
+		}
+	}
+	if strings.Contains(p, "%!") {
+		t.Fatalf("提示词格式化残留占位符: %s", p)
+	}
+	if strings.Contains(p, "【系统对话】") || strings.Contains(p, "【系统补充】") {
+		t.Fatal("提示词仍残留系统占位符")
+	}
+}
+
+func TestQaProgressPercent(t *testing.T) {
+	cases := map[string]string{
+		"03 / 12": "25%",
+		"12 / 12": "100%",
+		"01 / 03": "33%",
+		"bad":     "按当前页占总页数比例",
+	}
+	for in, want := range cases {
+		if got := qaProgressPercent(in); got != want {
+			t.Fatalf("qaProgressPercent(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseQaCoverFields(t *testing.T) {
+	raw := "```json\n{\"personaBg\":\"窗边背影\",\"keyPlot\":\"原文重点\",\"plotTag\":\"剧情冲突\",\"readerEmotion\":\"愤怒\",\"readerComment\":\"这剧情太气人了\"}\n```"
+	f, ok := parseQaCoverFields(raw)
+	if !ok || f.PersonaBg != "窗边背影" || f.KeyPlot != "原文重点" || f.PlotTag != "剧情冲突" || f.ReaderEmotion != "愤怒" || f.ReaderComment != "这剧情太气人了" {
+		t.Fatalf("解析失败: ok=%v fields=%+v", ok, f)
+	}
+	if _, ok := parseQaCoverFields("不是 JSON"); ok {
+		t.Fatal("非 JSON 不应解析成功")
 	}
 }

@@ -121,6 +121,7 @@ const pageHint = computed(() => {
         <span>文本</span>
         <span class="grow" />
         <button
+          v-if="store.outputForm !== 'qa'"
           class="btn sm"
           type="button"
           :disabled="!ai.activeGenerating && !store.text.trim()"
@@ -359,7 +360,7 @@ const pageHint = computed(() => {
           <button
             class="btn sm ghost"
             type="button"
-            :title="store.qaMaterial ? '改平台、标题、用户名、描述、正文与各路数字' : '不调用模型，手动填写问答内容'"
+            :title="store.qaMaterial ? '改标题、用户名、描述、正文与各路数字' : '不调用模型，手动填写问答内容'"
             @click="openQaEditor"
           >
             {{ store.qaMaterial ? '编辑内容' : '手动填写' }}
@@ -385,13 +386,27 @@ const pageHint = computed(() => {
                   : '生成'
             }}
           </button>
+          <button
+            class="btn sm"
+            type="button"
+            :disabled="!ai.activeGenerating && !store.qaMaterial"
+            :title="
+              ai.activeGenerating
+                ? '取消这次封面生成'
+                : store.qaMaterial
+                  ? '用问答素材与原文生成一张 AI 封面（沿用当前 AI 配置）'
+                  : '先生成或填写问答素材'
+            "
+            @click="ai.toggle()"
+          >
+            {{ ai.activeGenerating ? '取消生成' : 'AI生成封面' }}
+          </button>
         </div>
 
         <div class="forum-summary">
           <template v-if="store.qaMaterial">
             <div class="forum-title">{{ store.qaMaterial.title || '（无标题）' }}</div>
             <div class="forum-meta">
-              {{ store.qaMaterial.platform || '平台未填' }} ·
               {{ store.qaMaterial.answers }} 个回答 ·
               {{ store.qaMaterial.votes }} 人赞同
             </div>

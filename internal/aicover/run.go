@@ -23,6 +23,14 @@ type Request struct {
 	Width   int    `json:"width"`
 	Height  int    `json:"height"`
 	Format  string `json:"format"`
+	// Mode 为 "qa" 时走问答模式封面链路，其余走图文封面链路。
+	Mode string `json:"mode,omitempty"`
+	// 问答模式封面使用：问题标题、作者昵称、风格、问答正文与页码进度。
+	Title        string `json:"title,omitempty"`
+	Author       string `json:"author,omitempty"`
+	Style        string `json:"style,omitempty"`
+	Body         string `json:"body,omitempty"`
+	PageProgress string `json:"pageProgress,omitempty"`
 }
 
 // Result 生成结果：落盘后的图片路径与模型给出的提示词。

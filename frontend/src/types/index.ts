@@ -1048,11 +1048,9 @@ export function defaultChatConfig(): ChatConfig {
  *
  * 与帖子体的区别——问答页是**单页固定构图**：状态栏、导航栏、作者栏、互动底栏
  * 占位固定，正文区高度固定，字号自动收缩去适配，不参与多页分页。
- * 所有展示文案都可改，因为投流素材经常要换平台名、换数字做 A/B。
+ * 所有展示文案都可改，因为投流素材经常要换数字做 A/B。
  */
 export interface QaMaterial {
-  /** 平台名：副标题「知乎 · 991 个回答」与顶部标签共用 */
-  platform: string
   theme: ForumTheme
   /** 问题标题 */
   title: string
@@ -1066,7 +1064,7 @@ export interface QaMaterial {
   bio: string
   /** 回答者头像的本机图片路径；空串用昵称首字兜底 */
   avatarPath: string
-  /** 是否显示「已关注」胶囊；false 时显示平台强调色的「关注」 */
+  /** 是否显示「已关注」胶囊；false 时显示强调色的「关注」 */
   followed: boolean
   /** 「N 人赞同了该回答」里的 N */
   votes: string
@@ -1111,6 +1109,10 @@ export interface QaConfig {
   bgAlpha: number
   showStatusBar: boolean
   showNavBar: boolean
+  /** 问题标题（隐藏时不再占位） */
+  showQuestionTitle: boolean
+  /** 作者栏与赞同行（隐藏时不再占位） */
+  showAuthorBlock: boolean
 }
 
 export function defaultQaConfig(): QaConfig {
@@ -1130,13 +1132,14 @@ export function defaultQaConfig(): QaConfig {
     bgAlpha: 1,
     showStatusBar: true,
     showNavBar: true,
+    showQuestionTitle: true,
+    showAuthorBlock: true,
   }
 }
 
 /** 新问答材料的默认值：给一份能直接出图的样例，避免空白画布 */
 export function defaultQaMaterial(): QaMaterial {
   return {
-    platform: '知乎',
     theme: 'light',
     title: '不烧心的追妻火葬场是什么样？',
     answers: '991',

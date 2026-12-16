@@ -34,6 +34,12 @@ export namespace aicover {
 	    width: number;
 	    height: number;
 	    format: string;
+	    mode?: string;
+	    title?: string;
+	    author?: string;
+	    style?: string;
+	    body?: string;
+	    pageProgress?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Request(source);
@@ -46,6 +52,12 @@ export namespace aicover {
 	        this.width = source["width"];
 	        this.height = source["height"];
 	        this.format = source["format"];
+	        this.mode = source["mode"];
+	        this.title = source["title"];
+	        this.author = source["author"];
+	        this.style = source["style"];
+	        this.body = source["body"];
+	        this.pageProgress = source["pageProgress"];
 	    }
 	}
 	export class Result {

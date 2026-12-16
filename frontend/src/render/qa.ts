@@ -484,49 +484,55 @@ export function drawQaPage(
   }
 
   // ---- 标题：换行已在 core 里算好，这里只按行画 ----
-  let titleY = frame.titleTop
-  for (const l of data.titleLines) {
-    drawText(ctx, l.text, px(30), titleY, qa.titleFontSize * scale, 700, titleColor, cfg)
-    titleY += frame.titleLineHeight
+  if (qa.showQuestionTitle) {
+    let titleY = frame.titleTop
+    for (const l of data.titleLines) {
+      drawText(ctx, l.text, px(30), titleY, qa.titleFontSize * scale, 700, titleColor, cfg)
+      titleY += frame.titleLineHeight
+    }
   }
 
-  // ---- 第一条分割线 ----
-  ctx.fillStyle = palette.dividerTop
-  ctx.fillRect(0, frame.dividerTopY, W, Math.max(1, px(1.5)))
+  // ---- 第一条分割线（标题与作者栏都显示时才需要）----
+  if (qa.showQuestionTitle && qa.showAuthorBlock) {
+    ctx.fillStyle = palette.dividerTop
+    ctx.fillRect(0, frame.dividerTopY, W, Math.max(1, px(1.5)))
+  }
 
   // ---- 作者栏 ----
-  const avatarTop = frame.avatarTop
-  const followPillX = px(489)
-  drawAvatar(ctx, material, avatar, px(28), avatarTop, px(65), palette, cfg, dark)
-  // 徽标跟在昵称后面，昵称过长时截断，避免压住徽标或关注按钮
-  const nameSize = px(25.5)
-  const badgeGap = px(12)
-  const badgeW = ICONS.badge.w * scale
-  const maxNameW = Math.max(0, followPillX - px(12) - badgeGap - badgeW - px(110))
-  applyFont(ctx, cfg.text.fontFamily, nameSize, 600, titleColor, cfg.text.letterSpacing)
-  const authorText = ellipsized(ctx, material.author, maxNameW)
-  const authorW = widthOf(ctx, authorText)
-  drawText(ctx, authorText, px(110), avatarTop + px(2), nameSize, 600, titleColor, cfg)
-  drawIcon(
-    ctx,
-    'badge',
-    (px(110) + authorW + badgeGap) / scale,
-    333 + (avatarTop - px(334)) / scale,
-    scale,
-    palette.badge,
-  )
-  if (material.bio) {
-    const bioSize = px(22.4)
-    const maxBioW = Math.max(0, followPillX - px(10) - px(109))
-    applyFont(ctx, cfg.text.fontFamily, bioSize, 400, palette.bio, cfg.text.letterSpacing)
-    const bio = ellipsized(ctx, material.bio, maxBioW)
-    drawText(ctx, bio, px(109), avatarTop + px(42), bioSize, 400, palette.bio, cfg)
-  }
-  drawFollowPill(ctx, frame, material, palette, cfg, scale)
-  drawIcon(ctx, 'share', 636, 352 + (avatarTop - px(334)) / scale, scale, palette.icon)
+  if (qa.showAuthorBlock) {
+    const avatarTop = frame.avatarTop
+    const followPillX = px(489)
+    drawAvatar(ctx, material, avatar, px(28), avatarTop, px(65), palette, cfg, dark)
+    // 徽标跟在昵称后面，昵称过长时截断，避免压住徽标或关注按钮
+    const nameSize = px(25.5)
+    const badgeGap = px(12)
+    const badgeW = ICONS.badge.w * scale
+    const maxNameW = Math.max(0, followPillX - px(12) - badgeGap - badgeW - px(110))
+    applyFont(ctx, cfg.text.fontFamily, nameSize, 600, titleColor, cfg.text.letterSpacing)
+    const authorText = ellipsized(ctx, material.author, maxNameW)
+    const authorW = widthOf(ctx, authorText)
+    drawText(ctx, authorText, px(110), avatarTop + px(2), nameSize, 600, titleColor, cfg)
+    drawIcon(
+      ctx,
+      'badge',
+      (px(110) + authorW + badgeGap) / scale,
+      333 + (avatarTop - px(334)) / scale,
+      scale,
+      palette.badge,
+    )
+    if (material.bio) {
+      const bioSize = px(22.4)
+      const maxBioW = Math.max(0, followPillX - px(10) - px(109))
+      applyFont(ctx, cfg.text.fontFamily, bioSize, 400, palette.bio, cfg.text.letterSpacing)
+      const bio = ellipsized(ctx, material.bio, maxBioW)
+      drawText(ctx, bio, px(109), avatarTop + px(42), bioSize, 400, palette.bio, cfg)
+    }
+    drawFollowPill(ctx, frame, material, palette, cfg, scale)
+    drawIcon(ctx, 'share', 636, 352 + (avatarTop - px(334)) / scale, scale, palette.icon)
 
-  // ---- 赞同行 ----
-  drawVoteLine(ctx, frame, material, secondary, accent, cfg, scale)
+    // ---- 赞同行 ----
+    drawVoteLine(ctx, frame, material, secondary, accent, cfg, scale)
+  }
 
   // ---- 正文：按 core 给的坐标逐行画 ----
   drawQaBody(ctx, data, cfg, bodyColor, px)

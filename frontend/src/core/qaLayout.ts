@@ -89,16 +89,39 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
   const topChrome =
     (qa.showStatusBar ? CHROME.statusBar : 0) + (qa.showNavBar ? CHROME.navBar : 0)
   const titleTop = Math.round((CHROME.baseTop + topChrome) * scale)
-  const dividerTopY =
-    titleTop + (titleLines - 1) * titleLineHeight + Math.round(REF.titleToDivider * scale)
+  const showTitle = qa.showQuestionTitle
+  const showAuthor = qa.showAuthorBlock
+  const titleCount = Math.max(1, titleLines)
+  const titleToDividerY =
+    titleTop + (titleCount - 1) * titleLineHeight + Math.round(REF.titleToDivider * scale)
+
+  let dividerTopY = titleToDividerY
+  let avatarTop = 0
+  let voteTop = 0
+  if (showAuthor) {
+    // 标题隐藏时作者栏直接顶到内容起始位置（伪分割线向上偏移头像间距）
+    const authorAnchor = showTitle
+      ? titleToDividerY
+      : titleTop - Math.round(REF.dividerToAvatar * scale)
+    dividerTopY = authorAnchor
+    avatarTop = authorAnchor + Math.round(REF.dividerToAvatar * scale)
+    voteTop = authorAnchor + Math.round(REF.dividerToVote * scale)
+  }
 
   const bodyLeft = Math.round(pad.left * scale)
   const bodyWidth = Math.max(
     Math.round(40 * scale),
     Math.round(width - (pad.left + pad.right) * scale),
   )
-  const voteTop = dividerTopY + Math.round(REF.dividerToVote * scale)
-  const bodyTop = voteTop + Math.round((REF.voteLineHeight + qa.bodyGap) * scale)
+  let bodyTop: number
+  if (showAuthor) {
+    bodyTop = voteTop + Math.round((REF.voteLineHeight + qa.bodyGap) * scale)
+  } else if (showTitle) {
+    // 没有作者栏时，正文接在标题块之后，留一个正文间距
+    bodyTop = titleTop + titleCount * titleLineHeight + Math.round(qa.bodyGap * scale)
+  } else {
+    bodyTop = titleTop
+  }
   const bodyBottom = Math.max(bodyTop + 1, height - Math.round(pad.bottom * scale))
 
   return {
@@ -108,7 +131,7 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
     titleTop,
     titleLineHeight,
     dividerTopY,
-    avatarTop: dividerTopY + Math.round(REF.dividerToAvatar * scale),
+    avatarTop,
     voteTop,
     bodyTop,
     bodyLeft,
@@ -324,7 +347,9 @@ export function buildQaLayout(
 
     const titleSize = Math.max(6, qa.titleFontSize * (cfg.canvas.width / QA_REF_WIDTH))
     const probe = qaFrame(cfg, 1)
-    const titleLines = wrapTitle(material.title, titleSize, probe.bodyWidth, cfg, metrics)
+    const titleLines = qa.showQuestionTitle
+      ? wrapTitle(material.title, titleSize, probe.bodyWidth, cfg, metrics)
+      : []
     const frame = qaFrame(cfg, Math.max(1, titleLines.length))
     const contFrame = qaContinuationFrame(cfg)
     const laid = layoutBody(material.body, frame, contFrame, cfg, metrics)

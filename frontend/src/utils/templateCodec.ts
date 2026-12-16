@@ -279,6 +279,8 @@ export function sanitizeConfig(
     bgAlpha: num(qaCfg.bgAlpha, d.qa.bgAlpha, 0, 1),
     showStatusBar: bool(qaCfg.showStatusBar, d.qa.showStatusBar),
     showNavBar: bool(qaCfg.showNavBar, d.qa.showNavBar),
+    showQuestionTitle: bool(qaCfg.showQuestionTitle, d.qa.showQuestionTitle),
+    showAuthorBlock: bool(qaCfg.showAuthorBlock, d.qa.showAuthorBlock),
   }
 
   // 对话版式：与论坛一样只在本机模板与历史里保留，不进分享码

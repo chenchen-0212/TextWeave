@@ -9,7 +9,6 @@ import { stripFence } from './forumMaterial'
  * 生成、历史恢复、队列恢复都走这里，坏数据裁掉而不是让渲染崩溃。
  */
 
-const MAX_PLATFORM = 10
 const MAX_TITLE = 120
 const MAX_NAME = 30
 const MAX_BIO = 60
@@ -74,7 +73,6 @@ export function normalizeQaMaterial(raw: unknown, bodyFallback = ''): QaMaterial
   const title = str(o.title, MAX_TITLE)
 
   return {
-    platform: str(o.platform, MAX_PLATFORM) || d.platform,
     theme: o.theme === 'dark' ? 'dark' : 'light',
     title,
     answers: count(o.answers, d.answers),
@@ -125,7 +123,6 @@ export function qaCharCount(m: QaMaterial | null): number {
 export function trimQaMaterial(m: QaMaterial): QaMaterial {
   return {
     ...m,
-    platform: m.platform.trim().slice(0, MAX_PLATFORM),
     title: m.title.trim().slice(0, MAX_TITLE),
     author: m.author.trim().slice(0, MAX_NAME),
     bio: m.bio.trim().slice(0, MAX_BIO),

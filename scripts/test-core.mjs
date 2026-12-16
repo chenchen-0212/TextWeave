@@ -1117,6 +1117,29 @@ function testQaLayout() {
   const noneFrame = qaLayout.qaFrame(noneCfg, 1)
   check('两栏都隐藏时顶部留白最小', noneFrame.titleTop < noStatusFrame.titleTop && noneFrame.titleTop < noNavFrame.titleTop)
 
+  // 隐藏问题标题 / 作者信息时不保留原占位
+  const noTitleCfg = types.defaultConfig()
+  noTitleCfg.canvas.width = 704
+  noTitleCfg.canvas.height = 1566
+  noTitleCfg.qa.showQuestionTitle = false
+  const noTitleFrame = qaLayout.qaFrame(noTitleCfg, 1)
+  check('隐藏问题标题后正文上移', noTitleFrame.bodyTop < fullFrame.bodyTop)
+  const noTitleOut = qaLayout.buildQaLayout(mat, noTitleCfg, m)
+  check('隐藏问题标题后不再生成标题行', noTitleOut.pages.find((p) => p.kind === 'qa').qa.titleLines.length === 0)
+  const noAuthorCfg = types.defaultConfig()
+  noAuthorCfg.canvas.width = 704
+  noAuthorCfg.canvas.height = 1566
+  noAuthorCfg.qa.showAuthorBlock = false
+  const noAuthorFrame = qaLayout.qaFrame(noAuthorCfg, 1)
+  check('隐藏作者信息后正文上移', noAuthorFrame.bodyTop < fullFrame.bodyTop)
+  const noChromeCfg = types.defaultConfig()
+  noChromeCfg.canvas.width = 704
+  noChromeCfg.canvas.height = 1566
+  noChromeCfg.qa.showQuestionTitle = false
+  noChromeCfg.qa.showAuthorBlock = false
+  const noChromeFrame = qaLayout.qaFrame(noChromeCfg, 1)
+  check('标题与作者都隐藏时正文最靠上', noChromeFrame.bodyTop < noTitleFrame.bodyTop && noChromeFrame.bodyTop < noAuthorFrame.bodyTop)
+
   const longBody = { ...mat, body: '这是一句很长很长的句子用来占位。'.repeat(160) }
   const out2 = qaLayout.buildQaLayout(longBody, cfg, m)
   const qa2 = out2.pages.filter((p) => p.kind === 'qa')
@@ -1147,7 +1170,6 @@ function testQaLayout() {
   )
   check('问答数字字段只留数字', parsed.answers === '12', parsed.answers)
   check('问答数字去掉加号', parsed.votes === '45', parsed.votes)
-  check('缺省平台名回落到知乎', parsed.platform === '知乎', parsed.platform)
   const timed = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '正文', time: '18:33:45' }))
   check('问答时间只保留到分钟', timed.time === '18:33', timed.time)
   const badTime = qaMaterial.parseQaMaterial(JSON.stringify({ title: 't', body: '正文', time: '25:70' }))

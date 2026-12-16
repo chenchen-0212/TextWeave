@@ -157,7 +157,7 @@ export const useAIStore = defineStore('ai', () => {
   /** 女频细节抽取的进行态；与各素材生成态分开，互不阻塞 */
   const detailsLoading = ref(false)
   /** 因配置不全被挡下的生成请求，保存配置后自动续上 */
-  const pendingGenerate = ref(false)
+  const pendingGenerate = ref<'cover' | 'qaCover' | null>(null)
 
   /** 配置/生成出错统一弹 toast（界面里不再有内联错误条） */
   watch(lastError, (v) => v && notify(v, 'error'))
@@ -216,10 +216,11 @@ export const useAIStore = defineStore('ai', () => {
       lastError.value = ''
       app.notify('AI 配置已保存', 'success')
       if (pendingGenerate.value) {
-        pendingGenerate.value = false
+        const pending = pendingGenerate.value
+        pendingGenerate.value = null
         configOpen.value = false
         // 不 await：配置窗要立刻关掉，生成在后台继续
-        void generate()
+        void (pending === 'qaCover' ? generateQaCover() : generate())
       }
     } catch (e) {
       lastError.value = e instanceof Error ? e.message : '保存 AI 配置失败'
@@ -737,11 +738,11 @@ export const useAIStore = defineStore('ai', () => {
     await load()
     if (!isComplete()) {
       // 配置不全：直接弹配置窗，填完保存后会自动接着生成
-      pendingGenerate.value = true
+      pendingGenerate.value = 'cover'
       configOpen.value = true
       return
     }
-    pendingGenerate.value = false
+    pendingGenerate.value = null
     await loadLogs()
 
     // 先生成一张占位封面顶上去：不动用户已有的封面，失败或取消再撤掉
@@ -808,6 +809,94 @@ export const useAIStore = defineStore('ai', () => {
     }
   }
 
+  /** 问答模式 AI 封面：沿用生图模型与文本模型配置，按问答素材与原文走专用提示词。 */
+  async function generateQaCover(): Promise<void> {
+    lastError.value = ''
+    const material = app.qaMaterial
+    if (!material || !material.body.trim()) {
+      lastError.value = '请先在左侧生成或填写问答素材'
+      return
+    }
+
+    await load()
+    if (!isComplete()) {
+      pendingGenerate.value = 'qaCover'
+      configOpen.value = true
+      return
+    }
+    pendingGenerate.value = null
+    await loadLogs()
+
+    const placeholder = app.addCover()
+    if (!placeholder) {
+      lastError.value = `封面数量已达上限（${MAX_COVERS} 张）`
+      return
+    }
+    const coverId = placeholder.id
+
+    const box = pageCanvasSize(app.cfg, 'cover')
+    const scale = app.cfg.canvas.scale
+    const width = Math.round(box.width * scale)
+    const height = Math.round(box.height * scale)
+    const format = app.cfg.canvas.format
+    const size = `${width}x${height}`
+    const total = Math.max(1, app.pages.length + 1)
+    const pageProgress = `01 / ${String(total).padStart(2, '0')}`
+    const sent = { ...config.image }
+
+    app.setCoverGenerating(coverId, true)
+    const readyIdx = app.pages.findIndex((p) => p.kind === 'cover' && p.coverId === coverId)
+    if (readyIdx >= 0) app.currentPage = readyIdx
+    else app.currentPage = Math.max(0, app.cfg.cover.items.filter((c) => c.enabled).length - 1)
+
+    try {
+      const startedAt = Date.now()
+      const res = await api.generateCover(coverId, {
+        article: app.text.trim() || material.body,
+        coverId,
+        width,
+        height,
+        format,
+        mode: 'qa',
+        title: material.title,
+        author: material.author,
+        style: app.textStyle,
+        body: material.body,
+        pageProgress,
+      })
+      const durationMs = Date.now() - startedAt
+
+      await app.setCoverBackground(coverId, res.path)
+
+      const target = app.cfg.cover.items.find((c) => c.id === coverId)
+      if (target && target.background.path === res.path) {
+        target.background.fit = 'cover'
+        target.background.blendMode = 'standalone'
+        target.background.opacity = 1
+      }
+      recordLog({
+        kind: 'image',
+        prompt: res.prompt,
+        endpoint: sent.baseUrl,
+        model: sent.model,
+        size,
+        format,
+        quality: sent.quality,
+        path: res.path,
+        durationMs,
+      })
+      app.notify('问答封面已生成', 'success')
+    } catch (e) {
+      app.removeCover(coverId)
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/cancel/i.test(msg)) {
+        lastError.value = msg
+      }
+    } finally {
+      app.setCoverGenerating(coverId, false)
+    }
+  }
+
   async function cancel(): Promise<void> {
     const coverId = app.cfg.cover.activeId
     if (coverId) await api.cancelCover(coverId)
@@ -816,6 +905,7 @@ export const useAIStore = defineStore('ai', () => {
   /** 左侧按钮：生成中就是取消 */
   async function toggle(): Promise<void> {
     if (activeGenerating.value) await cancel()
+    else if (app.outputForm === 'qa') await generateQaCover()
     else await generate()
   }
 
@@ -846,6 +936,7 @@ export const useAIStore = defineStore('ai', () => {
     removeLog,
     clearLogs,
     generate,
+    generateQaCover,
     cancel,
     toggle,
   }

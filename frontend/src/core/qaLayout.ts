@@ -19,19 +19,20 @@ import { buildCoverPages, buildDiagnostics, type LayoutOutput } from './layout'
 /** 参考稿尺寸：下面所有常量都是这张图上的像素值 */
 export const QA_REF_WIDTH = 704
 export const QA_REF_HEIGHT = 1566
+/** 顶部区域基准字号与基准标题行高倍数（配置值相对它们缩放） */
+export const QA_HEADER_BASE_FONT_SIZE = 23
+export const QA_HEADER_BASE_LINE_HEIGHT = 1.35
 
-/** 顶部占位：隐藏状态栏 / 导航栏时对应高度不再占位 */
-const CHROME = {
-  /** 状态栏与导航栏都隐藏时标题距顶留白 */
-  baseTop: 48,
-  statusBar: 64,
-  navBar: 77,
-} as const
+/** 状态栏内容基准高度（time 字号 27 为状态栏里最高元素） */
+const STATUS_CONTENT_HEIGHT = 27
+const STATUS_CENTER_BOTTOM_OFFSET = 22.5
 
 /** 参考稿里各元素相对「分割线 / 画布底部」的偏移（px） */
 const REF = {
-  /** 标题墨迹顶端（48 + 64 + 77 = 189） */
-  titleTop: CHROME.baseTop + CHROME.statusBar + CHROME.navBar,
+  /** 导航栏内容行高 */
+  navRowHeight: 35,
+  /** 导航栏行底 → 问题标题 */
+  navToTitleGap: 54,
   /** 标题墨迹顶端 → 分割线（副标题行已移除，间距收在这一段） */
   titleToDivider: 57,
   /** 分割线 → 作者头像顶端 */
@@ -41,15 +42,22 @@ const REF = {
   /** 赞同行自身高度（与默认间距相加后等于原正文起点 168） */
   voteLineHeight: 24,
   /** 标题行高倍数 */
-  titleLineHeightRatio: 1.35,
+  titleLineHeightRatio: QA_HEADER_BASE_LINE_HEIGHT,
   /** 标题最多占两行，超出部分省略，避免把作者栏挤出画布 */
   titleMaxLines: 2,
 } as const
 
-/** 导航栏图标的纵向偏移（参考稿 px）：状态栏隐藏时整体上移填补空位 */
-export function qaNavOffset(cfg: StyleConfig): number {
+/** 状态栏最小高度（参考稿 px）：不得低于状态栏最高的图标 / 字体高度 */
+export function qaStatusBarMinHeight(cfg: StyleConfig): number {
   const qa = cfg.qa ?? defaultQaConfig()
-  return qa.showStatusBar ? 0 : -CHROME.statusBar
+  const headerScale = Math.max(0.4, qa.headerFontSize / QA_HEADER_BASE_FONT_SIZE)
+  return STATUS_CONTENT_HEIGHT * headerScale
+}
+
+/** 状态栏实际高度（参考稿 px）：配置值小于图标字号高度时自动抬高到底线 */
+export function qaStatusBarHeight(cfg: StyleConfig): number {
+  const qa = cfg.qa ?? defaultQaConfig()
+  return Math.max(qa.statusBarHeight, qaStatusBarMinHeight(cfg))
 }
 
 export interface QaFrame {
@@ -63,6 +71,12 @@ export interface QaFrame {
   dividerTopY: number
   avatarTop: number
   voteTop: number
+  /** 导航栏图标与文案的中线 */
+  navCenterY: number
+  /** 顶部区域左右边距 / 宽度（逻辑像素） */
+  headerLeft: number
+  headerRight: number
+  headerWidth: number
   bodyTop: number
   bodyLeft: number
   bodyWidth: number
@@ -84,43 +98,60 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
   const scale = width / QA_REF_WIDTH
   const qa = cfg.qa ?? defaultQaConfig()
   const pad = qa.padding
+  const hp = qa.headerPadding
 
-  const titleLineHeight = Math.round(qa.titleFontSize * scale * REF.titleLineHeightRatio)
-  const topChrome =
-    (qa.showStatusBar ? CHROME.statusBar : 0) + (qa.showNavBar ? CHROME.navBar : 0)
-  const titleTop = Math.round((CHROME.baseTop + topChrome) * scale)
+  const headerScale = Math.max(0.4, qa.headerFontSize / QA_HEADER_BASE_FONT_SIZE)
+  const lhScale = Math.max(0.4, qa.headerLineHeightRatio / QA_HEADER_BASE_LINE_HEIGHT)
+  const titleLineHeight = Math.round(qa.titleFontSize * scale * qa.headerLineHeightRatio)
   const showTitle = qa.showQuestionTitle
   const showAuthor = qa.showAuthorBlock
   const titleCount = Math.max(1, titleLines)
-  const titleToDividerY =
-    titleTop + (titleCount - 1) * titleLineHeight + Math.round(REF.titleToDivider * scale)
+
+  // 顶部区域（导航栏 / 标题 / 作者栏 / 赞同行）独立上下边距；
+  // 状态栏隐藏后对应高度也不占位。
+  const statusArea = qa.showStatusBar ? qaStatusBarHeight(cfg) : 0
+  const headerTopRef = statusArea + hp.top
+  const navRowHeight = REF.navRowHeight * headerScale
+  const afterNavRef = headerTopRef + (qa.showNavBar ? navRowHeight : 0)
+  const titleTopRef = afterNavRef + (showTitle && qa.showNavBar ? REF.navToTitleGap : 0)
+  const titleTop = Math.round(titleTopRef * scale)
+  const navCenterY = Math.round((headerTopRef + navRowHeight / 2) * scale)
+
+  const titleToDividerGap = Math.round(REF.titleToDivider * scale * lhScale)
+  const dividerToAvatarGap = Math.round(REF.dividerToAvatar * scale * lhScale * headerScale)
+  const dividerToVoteGap = Math.round(REF.dividerToVote * scale * lhScale * headerScale)
+  const voteLineHeight = REF.voteLineHeight * headerScale
+  const titleToDividerY = titleTop + (titleCount - 1) * titleLineHeight + titleToDividerGap
 
   let dividerTopY = titleToDividerY
   let avatarTop = 0
   let voteTop = 0
   if (showAuthor) {
-    // 标题隐藏时作者栏直接顶到内容起始位置（伪分割线向上偏移头像间距）
-    const authorAnchor = showTitle
-      ? titleToDividerY
-      : titleTop - Math.round(REF.dividerToAvatar * scale)
+    const afterNavY = Math.round(afterNavRef * scale)
+    const authorAnchor = showTitle ? titleToDividerY : afterNavY - dividerToAvatarGap
     dividerTopY = authorAnchor
-    avatarTop = authorAnchor + Math.round(REF.dividerToAvatar * scale)
-    voteTop = authorAnchor + Math.round(REF.dividerToVote * scale)
+    avatarTop = authorAnchor + dividerToAvatarGap
+    voteTop = authorAnchor + dividerToVoteGap
   }
+
+  const headerLeft = Math.round(hp.left * scale)
+  const headerRight = Math.round(width - hp.right * scale)
+  const headerWidth = Math.max(Math.round(40 * scale), headerRight - headerLeft)
 
   const bodyLeft = Math.round(pad.left * scale)
   const bodyWidth = Math.max(
     Math.round(40 * scale),
     Math.round(width - (pad.left + pad.right) * scale),
   )
+  const headerBottomPad = Math.round((qa.bodyGap + hp.bottom) * scale)
   let bodyTop: number
   if (showAuthor) {
-    bodyTop = voteTop + Math.round((REF.voteLineHeight + qa.bodyGap) * scale)
+    bodyTop = voteTop + Math.round(voteLineHeight * scale) + headerBottomPad
   } else if (showTitle) {
-    // 没有作者栏时，正文接在标题块之后，留一个正文间距
-    bodyTop = titleTop + titleCount * titleLineHeight + Math.round(qa.bodyGap * scale)
+    // 没有作者栏时，正文接在标题块之后
+    bodyTop = titleTop + titleCount * titleLineHeight + headerBottomPad
   } else {
-    bodyTop = titleTop
+    bodyTop = Math.round(afterNavRef * scale) + headerBottomPad
   }
   const bodyBottom = Math.max(bodyTop + 1, height - Math.round(pad.bottom * scale))
 
@@ -133,6 +164,10 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
     dividerTopY,
     avatarTop,
     voteTop,
+    navCenterY,
+    headerLeft,
+    headerRight,
+    headerWidth,
     bodyTop,
     bodyLeft,
     bodyWidth,
@@ -184,7 +219,9 @@ function wrapTitle(
 ): Line[] {
   const text = title.trim()
   if (!text) return []
-  metrics.setFont(cfg.text.fontFamily, size, 700, cfg.text.letterSpacing)
+  const qa = cfg.qa ?? defaultQaConfig()
+  const spacing = qa.headerLetterSpacing * (cfg.canvas.width / QA_REF_WIDTH)
+  metrics.setFont(cfg.text.fontFamily, size, 700, spacing)
   const lines = breakIntoLines(text, metrics, { maxWidth }).lines
   if (lines.length <= REF.titleMaxLines) return lines
   const kept = lines.slice(0, REF.titleMaxLines)
@@ -348,7 +385,7 @@ export function buildQaLayout(
     const titleSize = Math.max(6, qa.titleFontSize * (cfg.canvas.width / QA_REF_WIDTH))
     const probe = qaFrame(cfg, 1)
     const titleLines = qa.showQuestionTitle
-      ? wrapTitle(material.title, titleSize, probe.bodyWidth, cfg, metrics)
+      ? wrapTitle(material.title, titleSize, probe.headerWidth, cfg, metrics)
       : []
     const frame = qaFrame(cfg, Math.max(1, titleLines.length))
     const contFrame = qaContinuationFrame(cfg)

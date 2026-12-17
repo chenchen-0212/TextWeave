@@ -1140,6 +1140,34 @@ function testQaLayout() {
   const noChromeFrame = qaLayout.qaFrame(noChromeCfg, 1)
   check('标题与作者都隐藏时正文最靠上', noChromeFrame.bodyTop < noTitleFrame.bodyTop && noChromeFrame.bodyTop < noAuthorFrame.bodyTop)
 
+  // 顶部区域字号与行间距配置会撑开头部布局
+  const bigHeaderCfg = types.defaultConfig()
+  bigHeaderCfg.canvas.width = 704
+  bigHeaderCfg.canvas.height = 1566
+  bigHeaderCfg.qa.headerFontSize = 32
+  const bigHeaderFrame = qaLayout.qaFrame(bigHeaderCfg, 1)
+  check('顶部字号增大后正文随之下移', bigHeaderFrame.bodyTop > fullFrame.bodyTop)
+  const looseHeaderCfg = types.defaultConfig()
+  looseHeaderCfg.canvas.width = 704
+  looseHeaderCfg.canvas.height = 1566
+  looseHeaderCfg.qa.headerLineHeightRatio = 1.8
+  const looseHeaderFrame = qaLayout.qaFrame(looseHeaderCfg, 1)
+  check('顶部行间距增大后标题行高与正文下移', looseHeaderFrame.titleLineHeight > fullFrame.titleLineHeight && looseHeaderFrame.bodyTop > fullFrame.bodyTop)
+
+  // 顶部区域独立上下左右边距 + 状态栏高度底线
+  const paddedHeaderCfg = types.defaultConfig()
+  paddedHeaderCfg.canvas.width = 704
+  paddedHeaderCfg.canvas.height = 1566
+  paddedHeaderCfg.qa.headerPadding = { top: 60, right: 50, bottom: 20, left: 40 }
+  const paddedHeaderFrame = qaLayout.qaFrame(paddedHeaderCfg, 1)
+  check('顶部左右边距影响头部左右边界', paddedHeaderFrame.headerLeft === 40 && paddedHeaderFrame.headerRight === 654)
+  check('顶部上下边距撑开头部并下移正文', paddedHeaderFrame.navCenterY > fullFrame.navCenterY && paddedHeaderFrame.bodyTop > fullFrame.bodyTop)
+  const tinyStatusCfg = types.defaultConfig()
+  tinyStatusCfg.canvas.width = 704
+  tinyStatusCfg.canvas.height = 1566
+  tinyStatusCfg.qa.statusBarHeight = 5
+  check('状态栏高度不小于图标与文字高度', qaLayout.qaStatusBarHeight(tinyStatusCfg) === 27, String(qaLayout.qaStatusBarHeight(tinyStatusCfg)))
+
   const longBody = { ...mat, body: '这是一句很长很长的句子用来占位。'.repeat(160) }
   const out2 = qaLayout.buildQaLayout(longBody, cfg, m)
   const qa2 = out2.pages.filter((p) => p.kind === 'qa')

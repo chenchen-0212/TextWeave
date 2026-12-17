@@ -1095,6 +1095,20 @@ export interface QaConfig {
   lineHeightRatio: number
   /** 段间距倍数（相对正文字号） */
   paragraphSpacingRatio: number
+  /** 顶部区域字号（状态栏 / 导航栏 / 作者栏 / 赞同行；参考稿 px） */
+  headerFontSize: number
+  /** 顶部区域字间距（参考稿 px） */
+  headerLetterSpacing: number
+  /** 顶部区域行间距倍数（控制标题行高与头部各行纵向间距） */
+  headerLineHeightRatio: number
+  /** 顶部标题 / 作者昵称 / 状态栏颜色；空串沿用正文颜色或主题 */
+  headerTitleColor: string
+  /** 状态栏高度（同基准）；实际不小于状态栏图标与文字高度 */
+  statusBarHeight: number
+  /** 状态栏时间距左边缘的距离（同基准） */
+  statusTimeLeft: number
+  /** 顶部区域（导航栏 → 赞同行）四周留白（同基准，按画布宽等比缩放） */
+  headerPadding: ForumPadding
   /** 赞同行与正文之间的间距（同基准，按画布宽等比缩放） */
   bodyGap: number
   /** 正文区四周留白（同基准，按画布宽等比缩放） */
@@ -1122,6 +1136,13 @@ export function defaultQaConfig(): QaConfig {
     paragraphIndent: 8,
     lineHeightRatio: 47 / 30.25,
     paragraphSpacingRatio: 34 / 30.25,
+    headerFontSize: 23,
+    headerLetterSpacing: 0,
+    headerLineHeightRatio: 1.35,
+    headerTitleColor: '',
+    statusBarHeight: 64,
+    statusTimeLeft: 46,
+    headerPadding: { top: 36, right: 30, bottom: 0, left: 30 },
     bodyGap: 28,
     padding: { top: 64, right: 30, bottom: 30, left: 30 },
     textColor: '',

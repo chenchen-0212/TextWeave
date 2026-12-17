@@ -253,6 +253,7 @@ export function sanitizeConfig(
   // 问答版式：字段都是标量，沿用同一套夹取规则
   const qaCfg = obj(src.qa)
   const qp = obj(qaCfg.padding)
+  const hp = obj(qaCfg.headerPadding)
   const qa: StyleConfig['qa'] = {
     // 正文字号按 704 宽参考稿记，范围放宽到 8~200 以适配自定义画布
     bodyFontSize: num(qaCfg.bodyFontSize, d.qa.bodyFontSize, 8, 200),
@@ -260,6 +261,18 @@ export function sanitizeConfig(
     paragraphIndent: num(qaCfg.paragraphIndent, d.qa.paragraphIndent, 0, 60),
     lineHeightRatio: num(qaCfg.lineHeightRatio, d.qa.lineHeightRatio, 1.05, 3),
     paragraphSpacingRatio: num(qaCfg.paragraphSpacingRatio, d.qa.paragraphSpacingRatio, 0, 3),
+    headerFontSize: num(qaCfg.headerFontSize, d.qa.headerFontSize, 10, 60),
+    headerLetterSpacing: num(qaCfg.headerLetterSpacing, d.qa.headerLetterSpacing, -2, 12),
+    headerLineHeightRatio: num(qaCfg.headerLineHeightRatio, d.qa.headerLineHeightRatio, 1, 3),
+    headerTitleColor: color(qaCfg.headerTitleColor, ''),
+    statusBarHeight: num(qaCfg.statusBarHeight, d.qa.statusBarHeight, 20, 400),
+    statusTimeLeft: num(qaCfg.statusTimeLeft, d.qa.statusTimeLeft, 0, 500),
+    headerPadding: {
+      top: int(hp.top, d.qa.headerPadding.top, 0, 400),
+      right: int(hp.right, d.qa.headerPadding.right, 0, 400),
+      bottom: int(hp.bottom, d.qa.headerPadding.bottom, 0, 400),
+      left: int(hp.left, d.qa.headerPadding.left, 0, 400),
+    },
     bodyGap: num(qaCfg.bodyGap, d.qa.bodyGap, 0, 200),
     padding: {
       top: int(qp.top, d.qa.padding.top, 0, 400),

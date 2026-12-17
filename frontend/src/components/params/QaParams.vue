@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** 问答页版式参数：字体排版、字号、边距、颜色与各区块开关。 */
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/config'
+import { QA_HEADER_BASE_FONT_SIZE } from '../../core/qaLayout'
 import {
   DEFAULT_FORUM_BG,
   FORUM_BG_TEMPLATES,
@@ -32,6 +33,28 @@ const fontLabel = computed(() => cfg.text.fontFamily || '未选择')
  * 界面上显示的是参考稿上的等效像素，换画布不会让用户看到跳变的数值。
  */
 const qa = computed<QaConfig>(() => cfg.qa)
+const statusMinHeight = computed(() =>
+  Math.ceil((27 * qa.value.headerFontSize) / QA_HEADER_BASE_FONT_SIZE),
+)
+watch(
+  () => cfg.qa.headerFontSize,
+  () => {
+    if (cfg.qa.statusBarHeight < statusMinHeight.value) {
+      cfg.qa.statusBarHeight = statusMinHeight.value
+    }
+  },
+)
+function setStatusBarHeight(v: string | number | boolean): void {
+  const n = Number(v)
+  cfg.qa.statusBarHeight = Math.max(
+    statusMinHeight.value,
+    Number.isFinite(n) ? n : statusMinHeight.value,
+  )
+}
+function setStatusTimeLeft(v: string | number | boolean): void {
+  const n = Number(v)
+  cfg.qa.statusTimeLeft = Math.max(0, Math.min(500, Number.isFinite(n) ? n : 46))
+}
 const theme = computed(() => (store.qaMaterial?.theme === 'dark' ? 'dark' : 'light'))
 const scaleTip = computed(() => {
   const k = cfg.canvas.width / 704
@@ -68,6 +91,13 @@ function resetAll(): void {
   cfg.qa.paragraphIndent = 8
   cfg.qa.lineHeightRatio = 47 / 30.25
   cfg.qa.paragraphSpacingRatio = 34 / 30.25
+  cfg.qa.headerFontSize = 23
+  cfg.qa.headerLetterSpacing = 0
+  cfg.qa.headerLineHeightRatio = 1.35
+  cfg.qa.headerTitleColor = ''
+  cfg.qa.statusBarHeight = 64
+  cfg.qa.statusTimeLeft = 46
+  cfg.qa.headerPadding = { top: 36, right: 30, bottom: 0, left: 30 }
   cfg.qa.bodyGap = 28
   cfg.qa.padding = { top: 64, right: 30, bottom: 30, left: 30 }
   cfg.qa.textColor = ''
@@ -151,6 +181,90 @@ function resetAll(): void {
       :step="0.05"
       :decimals="2"
       @update:modelValue="(v) => (cfg.qa.paragraphSpacingRatio = Number(v))"
+    />
+    <div class="field-hint">
+      顶部区域：控制状态栏、导航栏、作者信息、赞同行字号，以及整个顶部的字间距、行间距和颜色。
+    </div>
+    <ParamField
+      label="顶部字号"
+      :modelValue="qa.headerFontSize"
+      :min="10"
+      :max="60"
+      :step="0.5"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerFontSize = Number(v))"
+    />
+    <ParamField
+      label="顶部字间距"
+      :modelValue="qa.headerLetterSpacing"
+      :min="-2"
+      :max="12"
+      :step="0.5"
+      :decimals="1"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerLetterSpacing = Number(v))"
+    />
+    <ParamField
+      label="顶部行间距"
+      :modelValue="qa.headerLineHeightRatio"
+      :min="1"
+      :max="3"
+      :step="0.05"
+      :decimals="2"
+      @update:modelValue="(v) => (cfg.qa.headerLineHeightRatio = Number(v))"
+    />
+    <div class="field-hint">
+      顶部区域（导航栏 → 赞同行）有独立的上下左右边距；状态栏高度最低不小于当前状态栏图标与文字高度，时间位置控制时间左右移动。
+    </div>
+    <ParamField
+      label="顶部上边距"
+      :modelValue="qa.headerPadding.top"
+      :min="0"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerPadding.top = Number(v))"
+    />
+    <ParamField
+      label="顶部右边距"
+      :modelValue="qa.headerPadding.right"
+      :min="0"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerPadding.right = Number(v))"
+    />
+    <ParamField
+      label="顶部下边距"
+      :modelValue="qa.headerPadding.bottom"
+      :min="0"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerPadding.bottom = Number(v))"
+    />
+    <ParamField
+      label="顶部左边距"
+      :modelValue="qa.headerPadding.left"
+      :min="0"
+      :max="400"
+      unit="px"
+      @update:modelValue="(v) => (cfg.qa.headerPadding.left = Number(v))"
+    />
+    <ParamField
+      label="状态栏高度"
+      :modelValue="Math.max(qa.statusBarHeight, statusMinHeight)"
+      :min="statusMinHeight"
+      :max="300"
+      :step="1"
+      unit="px"
+      @update:modelValue="setStatusBarHeight"
+    />
+    <ParamField
+      label="时间左右位置"
+      :modelValue="qa.statusTimeLeft"
+      :min="0"
+      :max="500"
+      :step="1"
+      unit="px"
+      @update:modelValue="setStatusTimeLeft"
     />
     <ParamField
       label="段首缩进"
@@ -271,6 +385,27 @@ function resetAll(): void {
         @input="cfg.qa.customBg = ($event.target as HTMLInputElement).value"
       />
       <EyedropperButton @pick="(hex) => (cfg.qa.customBg = hex)" />
+    </div>
+
+    <div class="color-row">
+      <span class="color-label">顶部文字颜色</span>
+      <input
+        class="tone-picker"
+        type="color"
+        :value="cfg.qa.headerTitleColor || (theme === 'dark' ? '#EDEDED' : '#181818')"
+        title="问题标题、作者昵称、状态栏时间与导航返回/搜索图标；留空跟随主题"
+        @input="cfg.qa.headerTitleColor = ($event.target as HTMLInputElement).value"
+      />
+      <button class="btn sm ghost" type="button" @click="cfg.qa.headerTitleColor = ''">清除</button>
+      <span class="color-label">次要文字</span>
+      <input
+        class="tone-picker"
+        type="color"
+        :value="cfg.qa.secondaryColor || (theme === 'dark' ? '#8B919C' : '#95949A')"
+        title="作者签名与赞同行；留空跟随主题"
+        @input="cfg.qa.secondaryColor = ($event.target as HTMLInputElement).value"
+      />
+      <button class="btn sm ghost" type="button" @click="cfg.qa.secondaryColor = ''">清除</button>
     </div>
 
     <div class="color-row">

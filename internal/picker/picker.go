@@ -58,6 +58,17 @@ func JSONFile(ctx context.Context) (string, error) {
 	})
 }
 
+// TemplateJSONFile 打开 .json 文件选择对话框（导入模板）。
+func TemplateJSONFile(ctx context.Context) (string, error) {
+	return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
+		Title: "导入模板",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON 文件 (*.json)", Pattern: "*.json"},
+			{DisplayName: "所有文件", Pattern: "*.*"},
+		},
+	})
+}
+
 // SaveJSON 打开「另存为」对话框（导出 AI 配置），返回完整路径。
 func SaveJSON(ctx context.Context) (string, error) {
 	return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{

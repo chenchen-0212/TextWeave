@@ -48,12 +48,3 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** 读取用户选择的文本文件内容。 */
-export function readTextFromFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('读取文件失败'))
-    reader.readAsText(file, 'utf-8')
-  })
-}

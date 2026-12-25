@@ -70,6 +70,10 @@ export function PickScreenColor() {
   return window['go']['main']['App']['PickScreenColor']();
 }
 
+export function PickTemplateFile() {
+  return window['go']['main']['App']['PickTemplateFile']();
+}
+
 export function PickTextFile() {
   return window['go']['main']['App']['PickTextFile']();
 }

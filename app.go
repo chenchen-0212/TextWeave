@@ -223,6 +223,10 @@ func (a *App) PickAIConfigFile() (string, error) { return picker.JSONFile(a.ctx)
 // PickAIConfigSavePath 选择 AI 配置的导出路径。用户取消时返回空字符串。
 func (a *App) PickAIConfigSavePath() (string, error) { return picker.SaveJSON(a.ctx) }
 
+// PickTemplateFile 选择要导入的模板文件（.json）。用户取消时返回空字符串。
+// 走原生对话框而不是 HTML <input type="file">，避开 WebView2 v159 原生文件框闪退/不弹出的问题。
+func (a *App) PickTemplateFile() (string, error) { return picker.TemplateJSONFile(a.ctx) }
+
 // WriteTextFile 把文本写入指定路径（导出 AI 配置用）。
 func (a *App) WriteTextFile(path string, content string) error {
 	return fsutil.WriteTextFile(path, content)

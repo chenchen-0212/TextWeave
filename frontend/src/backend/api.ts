@@ -28,6 +28,7 @@ import {
   PickFontFile,
   PickImage,
   PickOutputDir,
+  PickTemplateFile,
   PickTextFile,
   ProbeImage,
   PyRun,
@@ -384,6 +385,15 @@ export async function optimizeText(jobId: string, req: OptimizeRequest): Promise
     return res?.text ?? ''
   } catch (e) {
     throw new Error(describeError(e, '文本优化失败'))
+  }
+}
+
+/** 选择要导入的模板文件；用户取消返回空字符串。 */
+export async function pickTemplateFile(): Promise<string> {
+  try {
+    return (await PickTemplateFile()) || ''
+  } catch (e) {
+    throw new Error(describeError(e, '打开模板文件对话框失败'))
   }
 }
 

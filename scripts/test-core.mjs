@@ -1192,6 +1192,69 @@ function testQaLayout() {
   check('9:16 画布正文不缩字号', short.fontSize === cfg916.qa.bodyFontSize, String(short.fontSize))
   check('9:16 画布超出的内容不裁掉', qa916.every((p) => p.qa.droppedLines === 0))
 
+  // 孤寡行保护：调整底部边距扫过不同页尾剩余行数，切分后头尾片段都不小于阈值且不溢出
+  for (const minOrphan of [2, 4, 5]) {
+    let headOk = true
+    let tailOk = true
+    let fitOk = true
+    for (let extraBottom = 0; extraBottom <= 240; extraBottom += 7) {
+      const c = JSON.parse(JSON.stringify(cfg))
+      c.text.minOrphanLines = minOrphan
+      c.qa.padding.bottom = 30 + extraBottom
+      const body =
+        '这是用来垫高首页已用行数的填充句子，让它占据首页大部分空间。'.repeat(12) +
+        '\n' +
+        '这是一句很长很长的句子用来验证跨页切分的孤寡行保护。'.repeat(120)
+      const res = qaLayout.buildQaLayout({ ...mat, body }, c, m)
+      const qp = res.pages.filter((p) => p.kind === 'qa')
+      for (let i = 0; i < qp.length; i++) {
+        const q = qp[i]
+        if (q.usedHeight > q.qa.bodyHeight + 1) fitOk = false
+        const nextCont = i + 1 < qp.length && qp[i + 1].qa.indentFirst[0] === false
+        for (let j = 0; j < q.qa.paragraphs.length; j++) {
+          const len = q.qa.paragraphs[j].length
+          const hasContNext = j + 1 < q.qa.indentFirst.length ? q.qa.indentFirst[j + 1] === false : nextCont
+          if (hasContNext && len < minOrphan) headOk = false
+          if (q.qa.indentFirst[j] === false && len < minOrphan) tailOk = false
+        }
+      }
+    }
+    check(`问答孤寡行保护（阈值 ${minOrphan}）页尾片段达标`, headOk)
+    check(`问答孤寡行保护（阈值 ${minOrphan}）页首续接片段达标`, tailOk)
+    check(`问答孤寡行保护（阈值 ${minOrphan}）不溢出正文区`, fitOk)
+  }
+
+  // 普通长度段落（都能单独放进一页）：阈值 0 与阈值 5 必须产生不同的切分，不能因「整段挪页」而失效
+  const mediumBody = Array.from(
+    { length: 14 },
+    (_, i) => `第${i + 1}段：` + '普通段落测试文字内容。'.repeat(6 + (i % 3)),
+  ).join('\n')
+  const signatureOf = (minO, extraBottom) => {
+    const c = JSON.parse(JSON.stringify(cfg))
+    c.text.minOrphanLines = minO
+    c.qa.padding.bottom = 30 + extraBottom
+    return qaLayout.buildQaLayout({ ...mat, body: mediumBody }, c, m)
+  }
+  let differs = false
+  let splitsAtZero = false
+  let pageOrderOk = true
+  for (let eb = 0; eb <= 140; eb += 10) {
+    const out0 = signatureOf(0, eb)
+    const out5 = signatureOf(5, eb)
+    const q0 = out0.pages.filter((p) => p.kind === 'qa')
+    const q5 = out5.pages.filter((p) => p.kind === 'qa')
+    const sig0 = q0.map((p) => p.qa.paragraphs.map((l) => l.length).join('/')).join('|')
+    const sig5 = q5.map((p) => p.qa.paragraphs.map((l) => l.length).join('/')).join('|')
+    if (sig0 !== sig5) differs = true
+    if (q0.slice(1).some((p) => p.qa.indentFirst[0] === false)) splitsAtZero = true
+    if (q0.length > q5.length || q0.some((p) => p.usedHeight > p.qa.bodyHeight + 1 || p.qa.droppedLines !== 0)) {
+      pageOrderOk = false
+    }
+  }
+  check('问答普通段落下调孤寡行阈值会改变分页', differs)
+  check('问答阈值设为 0 时允许跨页切分普通段落', splitsAtZero)
+  check('问答阈值 0 页数不多于阈值 5 且不溢出/裁行', pageOrderOk)
+
   // 材料解析：数字清洗、原文兜底
   const parsed = qaMaterial.parseQaMaterial(
     JSON.stringify({ title: '标题', answers: '1.2万', votes: '45+', body: '正文' }),

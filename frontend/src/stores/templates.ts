@@ -10,7 +10,8 @@ import {
   makeTemplateId,
   sanitizeConfig,
 } from '../utils/templateCodec'
-import { copyText, downloadText, readTextFromFile } from '../utils/download'
+import { copyText, downloadText } from '../utils/download'
+import * as api from '../backend/api'
 import { sanitizeFilename } from '../utils/filename'
 import { notify } from '../utils/toast'
 import { useAppStore } from './config'
@@ -317,10 +318,12 @@ export const useTemplateStore = defineStore('templates', () => {
     }
   }
 
-  /** 从文件导入模板。 */
-  async function importFromFile(file: File, applyNow: boolean): Promise<boolean> {
+  /** 从文件导入模板：走 Go 原生文件对话框与读取，避开 WebView2 内置 <input type=file> 闪退问题。 */
+  async function importFromFile(applyNow: boolean): Promise<boolean> {
     try {
-      const content = await readTextFromFile(file)
+      const path = await api.pickTemplateFile()
+      if (!path) return false
+      const content = await api.readTextFile(path)
       return importFromText(content, applyNow)
     } catch (e) {
       setNotice(e instanceof Error ? e.message : '读取文件失败', 'error')

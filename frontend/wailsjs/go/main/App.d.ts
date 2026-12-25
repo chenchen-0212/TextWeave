@@ -40,6 +40,8 @@ export function PickOutputDir():Promise<string>;
 
 export function PickScreenColor():Promise<string>;
 
+export function PickTemplateFile():Promise<string>;
+
 export function PickTextFile():Promise<string>;
 
 export function ProbeImage(arg1:string):Promise<imageinfo.Info>;

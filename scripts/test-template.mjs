@@ -863,6 +863,10 @@ function testSanitize() {
   check('行高被夹到下限', clean.text.lineHeightRatio === 1.2, String(clean.text.lineHeightRatio))
   check('非法对齐回退 left', clean.text.textAlign === 'left', clean.text.textAlign)
   check('孤寡行被夹到 5', clean.text.minOrphanLines === 5, String(clean.text.minOrphanLines))
+  check(
+    '孤寡行允许设为 0（关闭保护）',
+    sanitizeConfig({ text: { minOrphanLines: 0 } }).text.minOrphanLines === 0,
+  )
   check('字体路径被强制清空（防注入本地路径）', clean.text.fontPath === '', clean.text.fontPath)
 
   check('封面字重回退 700', clean.cover.items[0].texts[0].fontWeight === 700, String(clean.cover.items[0].texts[0].fontWeight))
@@ -1002,7 +1006,7 @@ function testChannelAndOverlay() {
   const overlaySrc = {
     overlay: {
       items: [
-        { kind: 'text', text: '点击下方链接', anchor: 'bottom-center', marginX: 96, marginY: 96 },
+        { kind: 'text', text: '点击下方链接', fontFamily: '霞鹜文楷', fontSource: 'user', fontPath: 'D:\\fonts\\wenkai.ttf', anchor: 'bottom-center', marginX: 96, marginY: 96 },
         { kind: 'image', path: 'D:\\pics\\qr.png', name: 'qr.png', height: 120, opacity: 0.9, onCover: true },
       ],
     },
@@ -1010,12 +1014,37 @@ function testChannelAndOverlay() {
   const kept = sanitizeConfig(JSON.parse(JSON.stringify(overlaySrc)), { keepLocalPaths: true })
   check('本机数据：文字条保留', kept.overlay.items.length === 2, String(kept.overlay.items.length))
   check('本机数据：图片路径保留', kept.overlay.items[1].kind === 'image' && kept.overlay.items[1].path !== '', '')
+  check(
+    '本机数据：引导文字字体与路径保留',
+    kept.overlay.items[0].kind === 'text' &&
+      kept.overlay.items[0].fontFamily === '霞鹜文楷' &&
+      kept.overlay.items[0].fontSource === 'user' &&
+      kept.overlay.items[0].fontPath === 'D:\\fonts\\wenkai.ttf',
+    JSON.stringify(kept.overlay.items[0]),
+  )
 
   const stripped = sanitizeConfig(JSON.parse(JSON.stringify(overlaySrc)))
   check(
     '外部导入：图片路径被剥离、元素整条丢弃，仅剩文字条',
     stripped.overlay.items.length === 1 && stripped.overlay.items[0].kind === 'text',
     JSON.stringify(stripped.overlay.items),
+  )
+  check(
+    '外部导入：引导文字字体族保留、字体路径剥离',
+    stripped.overlay.items[0].kind === 'text' &&
+      stripped.overlay.items[0].fontFamily === '霞鹜文楷' &&
+      stripped.overlay.items[0].fontPath === '',
+    JSON.stringify(stripped.overlay.items[0]),
+  )
+
+  // 旧数据没有字体字段时默认跟随正文
+  const legacyOverlay = sanitizeConfig({ overlay: { items: [{ kind: 'text', text: '旧数据' }] } })
+  check(
+    '旧引导元素默认跟随正文',
+    legacyOverlay.overlay.items[0].fontFamily === '' &&
+      legacyOverlay.overlay.items[0].fontSource === 'system' &&
+      legacyOverlay.overlay.items[0].fontPath === '',
+    JSON.stringify(legacyOverlay.overlay.items[0]),
   )
 
   // 非法 anchor 回退、越界数值被夹紧
@@ -1026,6 +1055,28 @@ function testChannelAndOverlay() {
   check('非法 anchor 回退 bottom-center', badItem.anchor === 'bottom-center', badItem.anchor)
   check('marginX 被夹到 2000', badItem.marginX === 2000, String(badItem.marginX))
   check('fontSize 被夹到 200', badItem.fontSize === 200, String(badItem.fontSize))
+
+  // 问答返回 / 搜索图标开关与独立缩放
+  const qaDefaults = sanitizeConfig({}).qa
+  check(
+    '问答图标默认显示且缩放为 1',
+    qaDefaults.showBackIcon === true &&
+      qaDefaults.showSearchIcon === true &&
+      qaDefaults.backIconScale === 1 &&
+      qaDefaults.searchIconScale === 1,
+    JSON.stringify(qaDefaults),
+  )
+  const qaCustom = sanitizeConfig({
+    qa: { showBackIcon: false, showSearchIcon: false, backIconScale: 99, searchIconScale: 0 },
+  }).qa
+  check(
+    '问答图标开关保留、缩放倍率夹紧到 0.5~2',
+    qaCustom.showBackIcon === false &&
+      qaCustom.showSearchIcon === false &&
+      qaCustom.backIconScale === 2 &&
+      qaCustom.searchIconScale === 0.5,
+    JSON.stringify(qaCustom),
+  )
 }
 
 /** J. 封面文本元素化（v0.4.0） */

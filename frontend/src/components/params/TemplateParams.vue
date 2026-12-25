@@ -30,7 +30,7 @@ const applyOnImport = ref(true)
 const renamingId = ref('')
 const renameValue = ref('')
 
-const fileInput = ref<HTMLInputElement | null>(null)
+const pickingFile = ref(false)
 
 const MASK_LABEL: Record<MaskType, string> = {
   card: '圆角卡片',
@@ -122,17 +122,15 @@ async function pasteFromClipboard(): Promise<void> {
   }
 }
 
-function pickFile(): void {
-  fileInput.value?.click()
-}
-
-async function onFilePicked(e: Event): Promise<void> {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = '' // 允许重复选择同一个文件
-  if (!file) return
-  const ok = await tpl.importFromFile(file, applyOnImport.value)
-  if (ok) showImport.value = false
+async function pickFile(): Promise<void> {
+  if (pickingFile.value) return
+  pickingFile.value = true
+  try {
+    const ok = await tpl.importFromFile(applyOnImport.value)
+    if (ok) showImport.value = false
+  } finally {
+    pickingFile.value = false
+  }
 }
 
 // ---------------------------------------------------------------- 展示辅助
@@ -280,19 +278,11 @@ function maskLabel(m: MaskType): string {
           导入
         </button>
         <button class="btn sm" type="button" @click="pasteFromClipboard">从剪贴板</button>
-        <button class="btn sm" type="button" @click="pickFile">从文件</button>
+        <button class="btn sm" type="button" :disabled="pickingFile" @click="pickFile">从文件</button>
       </div>
       <div class="field-hint" style="margin-left: 0">
         支持分享码与导出的 .json 文件两种形态，会自动识别。
       </div>
     </div>
-
-    <input
-      ref="fileInput"
-      type="file"
-      accept=".json,application/json"
-      style="display: none"
-      @change="onFilePicked"
-    />
   </ParamSection>
 </template>

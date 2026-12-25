@@ -175,6 +175,49 @@ export function qaFrame(cfg: StyleConfig, titleLines = 1): QaFrame {
   }
 }
 
+export interface QaNavActionInput {
+  scale: number
+  /** 顶部字号相对基准 23 的缩放倍率 */
+  headerScale: number
+  canvasWidth: number
+  /** 顶部区域右边距（参考稿 px） */
+  rightPadding: number
+  showSearch: boolean
+  /** 「邀请回答 / 写回答」整体左右位移（参考稿 px，正数向右） */
+  offset: number
+  /** 两组间距（参考稿 px，邀请文字右缘 → 写回答图标左缘） */
+  gap: number
+  /** 已按当前字体、字号与字距量好的文字宽度（画布 px，已截省略号） */
+  inviteTextWidth: number
+  writeTextWidth: number
+}
+
+/**
+ * 导航栏右侧「邀请回答 / 写回答」的文字起点 x（画布 px）。
+ *
+ * 默认参数下与原参考稿像素一致（inviteTextX=395、writeTextX=544）；写回答图标左缘距文字
+ * 起点 31×headerScale（图标盒宽 23×headerScale + 间距 8×headerScale），邀请图标同理距起点 29×headerScale。
+ * 隐藏搜索图标时两组整体右移到右边距内侧补位。
+ */
+export function qaNavActionPositions(input: QaNavActionInput): {
+  inviteTextX: number
+  writeTextX: number
+} {
+  const s = input.scale
+  const hs = input.headerScale
+  const dxR = (30 - input.rightPadding) * s
+  const searchCx = 655 * s + dxR
+  // 显示搜索时留出搜索图标空间（默认 writeRight = 613，对应默认 3 字宽 69 时 writeTextX = 544）
+  const baseWriteRight = input.showSearch
+    ? searchCx - 42 * s * hs
+    : input.canvasWidth - input.rightPadding * s
+  const writeRight = baseWriteRight + input.offset * s
+  const writeTextX = writeRight - input.writeTextWidth
+  const inviteTextX =
+    writeTextX - 31 * s * hs - input.gap * s - input.inviteTextWidth
+  return { inviteTextX, writeTextX }
+}
+
 /** 正文续页几何：上下留白取自边距配置，左右与第一页正文区对齐。 */
 export function qaContinuationFrame(cfg: StyleConfig): QaContinuationFrame {
   const width = cfg.canvas.width

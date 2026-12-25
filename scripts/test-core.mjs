@@ -1255,6 +1255,35 @@ function testQaLayout() {
   check('问答阈值设为 0 时允许跨页切分普通段落', splitsAtZero)
   check('问答阈值 0 页数不多于阈值 5 且不溢出/裁行', pageOrderOk)
 
+  // 导航栏邀请/写回答位置：默认像素不变、隐藏搜索自动右补位、整体位移与两组间距生效
+  const navBase = {
+    scale: 1,
+    headerScale: 1,
+    canvasWidth: 704,
+    rightPadding: 30,
+    showSearch: true,
+    offset: 0,
+    gap: 26,
+    inviteTextWidth: 92,
+    writeTextWidth: 69,
+  }
+  const pDef = qaLayout.qaNavActionPositions(navBase)
+  check('问答导航默认位置保持原像素不变', pDef.inviteTextX === 395 && pDef.writeTextX === 544, JSON.stringify(pDef))
+  const pNoSearch = qaLayout.qaNavActionPositions({ ...navBase, showSearch: false })
+  check(
+    '隐藏搜索图标后邀请与写回答整体向右补位且间距不变',
+    pNoSearch.inviteTextX > pDef.inviteTextX + 40 &&
+      Math.abs(pNoSearch.inviteTextX - pDef.inviteTextX - (pNoSearch.writeTextX - pDef.writeTextX)) < 1e-6,
+    JSON.stringify(pNoSearch),
+  )
+  const pOffset = qaLayout.qaNavActionPositions({ ...navBase, offset: 20 })
+  check('导航动作整体位移同时作用两组', pOffset.inviteTextX - pDef.inviteTextX === 20 && pOffset.writeTextX - pDef.writeTextX === 20)
+  const pGap = qaLayout.qaNavActionPositions({ ...navBase, gap: 50 })
+  check(
+    '邀请与写回答间距调整生效（文字右缘到写回答图标左缘）',
+    Math.abs(pGap.writeTextX - 31 - (pGap.inviteTextX + navBase.inviteTextWidth) - 50) < 1e-6,
+  )
+
   // 材料解析：数字清洗、原文兜底
   const parsed = qaMaterial.parseQaMaterial(
     JSON.stringify({ title: '标题', answers: '1.2万', votes: '45+', body: '正文' }),

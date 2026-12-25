@@ -296,6 +296,8 @@ export function sanitizeConfig(
     showSearchIcon: bool(qaCfg.showSearchIcon, d.qa.showSearchIcon),
     backIconScale: num(qaCfg.backIconScale, d.qa.backIconScale, 0.5, 2),
     searchIconScale: num(qaCfg.searchIconScale, d.qa.searchIconScale, 0.5, 2),
+    navActionsOffset: num(qaCfg.navActionsOffset, d.qa.navActionsOffset, -200, 200),
+    navActionsGap: num(qaCfg.navActionsGap, d.qa.navActionsGap, 0, 200),
     showQuestionTitle: bool(qaCfg.showQuestionTitle, d.qa.showQuestionTitle),
     showAuthorBlock: bool(qaCfg.showAuthorBlock, d.qa.showAuthorBlock),
   }

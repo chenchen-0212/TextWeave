@@ -1136,6 +1136,10 @@ export interface QaConfig {
   /** 返回 / 搜索图标相对顶部字号的缩放倍率 */
   backIconScale: number
   searchIconScale: number
+  /** 「邀请回答 / 写回答」两组整体左右位移（参考稿 px，正数向右） */
+  navActionsOffset: number
+  /** 邀请回答与写回答两组之间的间距（参考稿 px，文字右缘到下一组图标左缘） */
+  navActionsGap: number
   /** 问题标题（隐藏时不再占位） */
   showQuestionTitle: boolean
   /** 作者栏与赞同行（隐藏时不再占位） */
@@ -1170,6 +1174,8 @@ export function defaultQaConfig(): QaConfig {
     showSearchIcon: true,
     backIconScale: 1,
     searchIconScale: 1,
+    navActionsOffset: 0,
+    navActionsGap: 26,
     showQuestionTitle: true,
     showAuthorBlock: true,
   }

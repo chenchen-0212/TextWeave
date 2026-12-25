@@ -109,6 +109,8 @@ function resetAll(): void {
   cfg.qa.showSearchIcon = true
   cfg.qa.backIconScale = 1
   cfg.qa.searchIconScale = 1
+  cfg.qa.navActionsOffset = 0
+  cfg.qa.navActionsGap = 26
   cfg.qa.showQuestionTitle = true
   cfg.qa.showAuthorBlock = true
 }
@@ -388,6 +390,29 @@ function resetAll(): void {
           unit="×"
           @update:modelValue="(v) => (cfg.qa.searchIconScale = Number(v))"
         />
+        <ParamField
+          label="邀请/写回答整体位移"
+          :modelValue="qa.navActionsOffset"
+          :min="-200"
+          :max="200"
+          :step="1"
+          unit="px"
+          title="邀请回答与写回答两组一起左右移动；隐藏搜索图标时会先自动向右补位"
+          @update:modelValue="(v) => (cfg.qa.navActionsOffset = Number(v))"
+        />
+        <ParamField
+          label="邀请与写回答间距"
+          :modelValue="qa.navActionsGap"
+          :min="0"
+          :max="200"
+          :step="1"
+          unit="px"
+          title="邀请回答文字右缘到写回答图标左缘的距离"
+          @update:modelValue="(v) => (cfg.qa.navActionsGap = Number(v))"
+        />
+        <div v-if="!qa.showSearchIcon" class="field-hint">
+          已隐藏搜索图标：两组已自动向右补位，可用「整体位移」微调。
+        </div>
       </div>
       <label class="switch-row">
         <input

@@ -4,6 +4,7 @@ import { withAlpha } from '../utils/color'
 
 import {
   qaFrame,
+  qaNavActionPositions,
   qaStatusBarHeight,
   QA_HEADER_BASE_FONT_SIZE,
   QA_HEADER_BASE_LINE_HEIGHT,
@@ -505,7 +506,24 @@ export function drawQaPage(
       const backScale = headerScale * (qa.backIconScale || 1)
       drawIconCentered(ctx, 'back', 39 * scale + dxL, navCenterY, scale, headerIconColor, backScale)
     }
-    const inviteTextX = px(395) + dxR
+    const inviteLabel = material.navInvite || '邀请回答'
+    const writeLabel = material.navWrite || '写回答'
+    const inviteMaxW = px(513 - 10 - 395)
+    const writeMaxW = px(638 - 10 - 544)
+    applyFont(ctx, cfg.text.fontFamily, navSize, 400, accent, headerSpacing)
+    const navPos = qaNavActionPositions({
+      scale,
+      headerScale,
+      canvasWidth: W,
+      rightPadding: hp.right,
+      showSearch: qa.showSearchIcon !== false,
+      offset: qa.navActionsOffset ?? 0,
+      gap: qa.navActionsGap ?? 26,
+      inviteTextWidth: widthOf(ctx, ellipsized(ctx, inviteLabel, inviteMaxW)),
+      writeTextWidth: widthOf(ctx, ellipsized(ctx, writeLabel, writeMaxW)),
+    })
+    const inviteTextX = navPos.inviteTextX
+    const writeTextX = navPos.writeTextX
     drawIconCentered(
       ctx,
       'invite',
@@ -515,12 +533,11 @@ export function drawQaPage(
       accent,
       headerScale,
     )
-    drawInkText(ctx, material.navInvite || '邀请回答', inviteTextX, 0, navSize, 400, accent, cfg, 'left', {
-      maxWidth: px(513 - 10 - 395),
+    drawInkText(ctx, inviteLabel, inviteTextX, 0, navSize, 400, accent, cfg, 'left', {
+      maxWidth: inviteMaxW,
       spacing: headerSpacing,
       centerY: navCenterY,
     })
-    const writeTextX = px(544) + dxR
     drawIconCentered(
       ctx,
       'write',
@@ -530,8 +547,8 @@ export function drawQaPage(
       accent,
       headerScale,
     )
-    drawInkText(ctx, material.navWrite || '写回答', writeTextX, 0, navSize, 400, accent, cfg, 'left', {
-      maxWidth: px(638 - 10 - 544),
+    drawInkText(ctx, writeLabel, writeTextX, 0, navSize, 400, accent, cfg, 'left', {
+      maxWidth: writeMaxW,
       spacing: headerSpacing,
       centerY: navCenterY,
     })

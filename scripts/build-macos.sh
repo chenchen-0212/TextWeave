@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-VERSION="${VERSION:-0.9.2}"
+VERSION="${VERSION:-0.9.3}"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 

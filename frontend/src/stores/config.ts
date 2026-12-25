@@ -602,10 +602,13 @@ export const useAppStore = defineStore('app', () => {
     try {
       await waitForFonts()
 
-      // 正文与各封面文本可能用到不同的上传字体，全部注册后再排版
-      const userFonts = [cfg.text, ...cfg.cover.items.flatMap((c) => c.texts)].filter(
-        (f) => f.fontSource === 'user' && f.fontPath,
-      )
+      // 正文、封面与引导文字可能用到不同的上传字体，全部注册后再排版
+      const overlayTexts = cfg.overlay.items.flatMap((i) => (i.kind === 'text' ? [i] : []))
+      const userFonts = [
+        cfg.text,
+        ...cfg.cover.items.flatMap((c) => c.texts),
+        ...overlayTexts,
+      ].filter((f) => f.fontSource === 'user' && f.fontPath)
       const results = await Promise.all(
         userFonts.map((f) => ensureFontLoaded(f.fontFamily, f.fontPath)),
       )

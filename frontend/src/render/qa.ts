@@ -501,7 +501,10 @@ export function drawQaPage(
   if (qa.showNavBar) {
     const navSize = 23 * scale * headerScale
     const navCenterY = frame.navCenterY
-    drawIconCentered(ctx, 'back', 39 * scale + dxL, navCenterY, scale, headerIconColor, headerScale)
+    if (qa.showBackIcon !== false) {
+      const backScale = headerScale * (qa.backIconScale || 1)
+      drawIconCentered(ctx, 'back', 39 * scale + dxL, navCenterY, scale, headerIconColor, backScale)
+    }
     const inviteTextX = px(395) + dxR
     drawIconCentered(
       ctx,
@@ -532,7 +535,10 @@ export function drawQaPage(
       spacing: headerSpacing,
       centerY: navCenterY,
     })
-    drawIconCentered(ctx, 'search', 655 * scale + dxR, navCenterY, scale, headerIconColor, headerScale)
+    if (qa.showSearchIcon !== false) {
+      const searchScale = headerScale * (qa.searchIconScale || 1)
+      drawIconCentered(ctx, 'search', 655 * scale + dxR, navCenterY, scale, headerIconColor, searchScale)
+    }
   }
 
   // ---- 标题：换行已在 core 里算好，这里只按行画 ----

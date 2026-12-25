@@ -292,6 +292,10 @@ export function sanitizeConfig(
     bgAlpha: num(qaCfg.bgAlpha, d.qa.bgAlpha, 0, 1),
     showStatusBar: bool(qaCfg.showStatusBar, d.qa.showStatusBar),
     showNavBar: bool(qaCfg.showNavBar, d.qa.showNavBar),
+    showBackIcon: bool(qaCfg.showBackIcon, d.qa.showBackIcon),
+    showSearchIcon: bool(qaCfg.showSearchIcon, d.qa.showSearchIcon),
+    backIconScale: num(qaCfg.backIconScale, d.qa.backIconScale, 0.5, 2),
+    searchIconScale: num(qaCfg.searchIconScale, d.qa.searchIconScale, 0.5, 2),
     showQuestionTitle: bool(qaCfg.showQuestionTitle, d.qa.showQuestionTitle),
     showAuthorBlock: bool(qaCfg.showAuthorBlock, d.qa.showAuthorBlock),
   }
@@ -364,7 +368,7 @@ export function sanitizeConfig(
     textAlign: pick(t.textAlign, ['left', 'justify', 'center'], d.text.textAlign),
     textIndent: num(t.textIndent, d.text.textIndent, 0, 4),
     padding: int(t.padding, d.text.padding, 0, 400),
-    minOrphanLines: int(t.minOrphanLines, d.text.minOrphanLines, 1, 5),
+    minOrphanLines: int(t.minOrphanLines, d.text.minOrphanLines, 0, 5),
   }
 
   const cover = sanitizeCoverSet(src.cover, keepPaths)
@@ -611,6 +615,9 @@ function sanitizeOverlay(raw: unknown, keepPaths: boolean): StyleConfig['overlay
         ...base,
         kind: 'text',
         text: str(it.text, '', 200),
+        fontFamily: str(it.fontFamily, '', 100),
+        fontSource: pick(it.fontSource, ['system', 'user'], 'system'),
+        fontPath: keepPaths ? str(it.fontPath, '', 500) : '',
         orientation: pick(
           it.orientation,
           ['horizontal', 'horizontal-reverse', 'vertical', 'vertical-reverse'],

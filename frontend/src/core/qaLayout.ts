@@ -246,7 +246,7 @@ const usedHeightOf = (chunks: QaParaChunk[], lineHeight: number, gap: number): n
 }
 
 /**
- * 按行分页：整段优先放；单段超高时按行切开，并尽量不让页尾/页首留孤行。
+ * 按行分页：借行填满当前页；切分后头尾片段不足 minOrphan 行时整段挪到下一页（0 表示关闭保护）。
  * 第一页用问答固定构图里的正文可用高度，后续页用续页可用高度。
  */
 function paginateParas(
@@ -287,15 +287,15 @@ function paginateParas(
 
       if (fit <= 0) break
 
-      // 本页已有内容且整段挪到新页能放下：换页，不把段落拦腰切开
-      const freshFit = Math.floor(avail / lineHeight)
-      if (page.length > 0 && remaining <= freshFit) break
-
       let take = fit
-      if (remaining - take > 0 && remaining - take < minOrphan) {
+      if (minOrphan > 0 && (fit < minOrphan || remaining - fit < minOrphan)) {
         const adjusted = remaining - minOrphan
-        if (adjusted >= 1) take = adjusted
-        else if (page.length > 0) break
+        if (adjusted >= minOrphan && adjusted <= fit) {
+          take = adjusted
+        } else if (page.length > 0) {
+          // 当前页切不出头尾都不少于 minOrphan 行的片段：整段挪到下一页
+          break
+        }
       }
       if (take < 1) break
 
@@ -357,7 +357,7 @@ function layoutBody(
     contAvail,
     lineHeight,
     paragraphGap,
-    Math.max(1, cfg.text.minOrphanLines || 1),
+    Math.max(0, cfg.text.minOrphanLines ?? 1),
   )
   return { pageChunks, size, lineHeight, paragraphGap }
 }

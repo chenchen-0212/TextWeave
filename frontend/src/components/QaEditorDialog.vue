@@ -291,7 +291,7 @@ function resetAll(): void {
       </div>
 
       <div class="field">
-        <div class="field-label">电量 / 主题</div>
+        <div class="field-label">电量</div>
         <div class="field-control num-row">
           <input
             :value="draft.battery"
@@ -305,10 +305,15 @@ function resetAll(): void {
             @input="draft.battery = ($event.target as HTMLInputElement).value"
           />
           <span class="num-sep">%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">页面主题</div>
+        <div class="field-control">
           <select
             :value="draft.theme"
-            title="浅色 / 暗色主题"
-            @change="draft.theme = ($event.target as HTMLSelectElement).value === 'dark' ? 'dark' : 'light'"
+            @change="draft.theme = ($event.target as HTMLSelectElement).value as 'light' | 'dark'"
           >
             <option value="light">浅色</option>
             <option value="dark">暗色</option>

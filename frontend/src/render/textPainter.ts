@@ -43,7 +43,7 @@ export function applyFont(
 ): void {
   const w = effects?.bold ? 700 : weight
   const style = effects?.italic ? 'italic ' : ''
-  ctx.font = `${style}${w} ${size}px ${quote(family)}`
+  ctx.font = `${style}${w} ${size}px ${quoteFontFamily(family)}`
   ctx.fillStyle = color
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
@@ -88,7 +88,7 @@ export function drawTextDecorations(
   ctx.restore()
 }
 
-function quote(family: string): string {
+export function quoteFontFamily(family: string): string {
   const f = (family || '').trim()
   if (!f) return 'sans-serif'
   if (/^[A-Za-z][A-Za-z0-9-]*$/.test(f)) return f

@@ -169,7 +169,7 @@ export interface TextConfig {
   textIndent: number
   /** 文字区外边距，四边统一 */
   padding: number
-  /** 孤寡行保护阈值 */
+  /** 孤寡行保护阈值（0 表示关闭保护） */
   minOrphanLines: number
 }
 
@@ -511,6 +511,11 @@ interface OverlayItemBase {
 export interface OverlayTextItem extends OverlayItemBase {
   kind: 'text'
   text: string
+  /** 字体族；空串表示跟随正文 */
+  fontFamily: string
+  fontSource: FontSource
+  /** 上传字体的本机路径，空串表示非上传字体 */
+  fontPath: string
   /** 文字排列方向：横排 / 反转横排 / 竖排 / 反转竖排 */
   orientation: CoverTextOrientation
   fontSize: number
@@ -552,6 +557,9 @@ export function defaultOverlayTextItem(): OverlayTextItem {
     enabled: true,
     kind: 'text',
     text: '点击下方链接看后续',
+    fontFamily: '',
+    fontSource: 'system',
+    fontPath: '',
     orientation: 'horizontal',
     fontSize: 34,
     fontWeight: 500,
@@ -1123,6 +1131,11 @@ export interface QaConfig {
   bgAlpha: number
   showStatusBar: boolean
   showNavBar: boolean
+  showBackIcon: boolean
+  showSearchIcon: boolean
+  /** 返回 / 搜索图标相对顶部字号的缩放倍率 */
+  backIconScale: number
+  searchIconScale: number
   /** 问题标题（隐藏时不再占位） */
   showQuestionTitle: boolean
   /** 作者栏与赞同行（隐藏时不再占位） */
@@ -1153,6 +1166,10 @@ export function defaultQaConfig(): QaConfig {
     bgAlpha: 1,
     showStatusBar: true,
     showNavBar: true,
+    showBackIcon: true,
+    showSearchIcon: true,
+    backIconScale: 1,
+    searchIconScale: 1,
     showQuestionTitle: true,
     showAuthorBlock: true,
   }

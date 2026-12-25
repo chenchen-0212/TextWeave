@@ -105,6 +105,10 @@ function resetAll(): void {
   cfg.qa.accentColor = ''
   cfg.qa.showStatusBar = true
   cfg.qa.showNavBar = true
+  cfg.qa.showBackIcon = true
+  cfg.qa.showSearchIcon = true
+  cfg.qa.backIconScale = 1
+  cfg.qa.searchIconScale = 1
   cfg.qa.showQuestionTitle = true
   cfg.qa.showAuthorBlock = true
 }
@@ -319,7 +323,7 @@ function resetAll(): void {
     <ParamField
       label="孤寡行保护"
       :modelValue="cfg.text.minOrphanLines"
-      :min="1"
+      :min="0"
       :max="5"
       unit="行"
       @update:modelValue="(v) => (cfg.text.minOrphanLines = Number(v))"
@@ -327,7 +331,7 @@ function resetAll(): void {
 
     <div class="field-hint">
       第一页为问答页固定构图，正文放不下时自动续到下一页；「正文间距」控制赞同行与正文之间距离，
-      上边距作用于续页正文顶部，左右与下边距作用于正文区。字号、缩进与边距按 704×1566 参考稿计，换画布时整体等比缩放。
+      上边距作用于续页正文顶部，左右与下边距作用于正文区。字号、缩进与边距按 704×1566 参考稿计，换画布时整体等比缩放；孤寡行保护设为 0 表示关闭。
     </div>
 
     <div class="switch-list">
@@ -347,6 +351,44 @@ function resetAll(): void {
         />
         <span>显示导航栏（返回 / 邀请回答 / 写回答 / 搜索）</span>
       </label>
+      <div v-if="cfg.qa.showNavBar" class="nav-icon-block">
+        <label class="switch-row">
+          <input
+            :checked="cfg.qa.showBackIcon"
+            type="checkbox"
+            @change="cfg.qa.showBackIcon = ($event.target as HTMLInputElement).checked"
+          />
+          <span>显示返回图标</span>
+        </label>
+        <ParamField
+          label="返回图标大小"
+          :modelValue="qa.backIconScale"
+          :min="0.5"
+          :max="2"
+          :step="0.05"
+          :decimals="2"
+          unit="×"
+          @update:modelValue="(v) => (cfg.qa.backIconScale = Number(v))"
+        />
+        <label class="switch-row">
+          <input
+            :checked="cfg.qa.showSearchIcon"
+            type="checkbox"
+            @change="cfg.qa.showSearchIcon = ($event.target as HTMLInputElement).checked"
+          />
+          <span>显示搜索图标</span>
+        </label>
+        <ParamField
+          label="搜索图标大小"
+          :modelValue="qa.searchIconScale"
+          :min="0.5"
+          :max="2"
+          :step="0.05"
+          :decimals="2"
+          unit="×"
+          @update:modelValue="(v) => (cfg.qa.searchIconScale = Number(v))"
+        />
+      </div>
       <label class="switch-row">
         <input
           :checked="cfg.qa.showQuestionTitle"
@@ -452,6 +494,12 @@ function resetAll(): void {
   font-size: 12px;
   color: var(--text-2);
   cursor: pointer;
+}
+
+.nav-icon-block {
+  margin-left: 20px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
 }
 
 .tone-row,

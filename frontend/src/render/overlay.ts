@@ -2,7 +2,7 @@ import type { OverlayItem, Page, StyleConfig } from '../types'
 import { defaultTextEffects } from '../types'
 import type { BackgroundSource } from './CanvasRenderer'
 import { toGraphemes } from '../core/graphemes'
-import { drawTextDecorations } from './textPainter'
+import { drawTextDecorations, quoteFontFamily } from './textPainter'
 
 /**
  * 引导元素图层绘制（建议项 N-03）。
@@ -84,7 +84,7 @@ function drawTextItem(
   ctx.save()
   const weight = effects.bold ? 700 : item.fontWeight
   const style = effects.italic ? 'italic ' : ''
-  ctx.font = `${style}${weight} ${item.fontSize}px ${cfg.text.fontFamily || 'sans-serif'}`
+  ctx.font = `${style}${weight} ${item.fontSize}px ${quoteFontFamily(item.fontFamily || cfg.text.fontFamily)}`
   ctx.textBaseline = 'middle'
 
   const lineH = item.fontSize * 1.3

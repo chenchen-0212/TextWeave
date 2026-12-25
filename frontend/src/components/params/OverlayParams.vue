@@ -1,15 +1,35 @@
 <script setup lang="ts">
 /** 引导元素图层（N-03）：二维码 / logo / 水印 / CTA 文字条，全页位置一致叠加。 */
 
+import { ref } from 'vue'
 import { useAppStore } from '../../stores/config'
-import { COVER_TEXT_ORIENTATIONS, OVERLAY_ANCHORS } from '../../types'
+import {
+  COVER_TEXT_ORIENTATIONS,
+  OVERLAY_ANCHORS,
+  type FontEntry,
+  type OverlayTextItem,
+} from '../../types'
+import FontPicker from '../FontPicker.vue'
 import ParamField from '../ui/ParamField.vue'
 import ParamSection from './ParamSection.vue'
 
 const store = useAppStore()
 const cfg = store.cfg
+const openFontId = ref('')
 
 const ORIENTATIONS = COVER_TEXT_ORIENTATIONS.map((o) => ({ value: o.value, label: o.label }))
+
+function applyFont(item: OverlayTextItem, f: FontEntry): void {
+  item.fontFamily = f.family
+  item.fontSource = f.source
+  item.fontPath = f.path
+}
+
+function followBodyFont(item: OverlayTextItem): void {
+  item.fontFamily = ''
+  item.fontSource = 'system'
+  item.fontPath = ''
+}
 
 function onAnchorChange(id: string, v: string): void {
   const item = cfg.overlay.items.find((it) => it.id === id)
@@ -59,6 +79,37 @@ function kindLabel(kind: string): string {
           placeholder="例：点击下方链接看后续"
           @update:modelValue="(v) => (item.text = String(v))"
         />
+        <div class="field">
+          <div class="field-label">字体</div>
+          <div class="field-control">
+            <button
+              class="btn sm grow"
+              type="button"
+              style="justify-content: space-between; overflow: hidden"
+              @click="openFontId = openFontId === item.id ? '' : item.id"
+            >
+              <span style="overflow: hidden; text-overflow: ellipsis">{{ item.fontFamily || '跟随正文' }}</span>
+              <span class="muted">{{ openFontId === item.id ? '收起' : '更换' }}</span>
+            </button>
+          </div>
+        </div>
+        <div v-if="openFontId === item.id" class="mb8">
+          <FontPicker
+            :family="item.fontFamily"
+            :source="item.fontSource"
+            :path="item.fontPath"
+            @select="(f) => applyFont(item, f)"
+          />
+          <button
+            v-if="item.fontFamily"
+            class="btn sm ghost"
+            type="button"
+            style="margin-top: 6px"
+            @click="followBodyFont(item)"
+          >
+            恢复跟随正文
+          </button>
+        </div>
         <ParamField
           label="字号"
           :modelValue="item.fontSize"

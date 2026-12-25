@@ -6,7 +6,7 @@ import type { Block, Line } from '../types'
  * 策略：贪心放置 + 回退借行 + 孤寡行保护。
  *  - 能整块放下就整块放；
  *  - 放不下时尝试「从本块借走当前页剩余空间能容纳的行数」，
- *    但切出来的头和尾都不能短于 minOrphanLines；
+ *    但切出来的头和尾都不能短于 minOrphanLines（0 表示关闭保护，只按行容量切）；
  *  - 不满足则整块推到下一页 —— 宁可留白，也不破坏阅读连贯性。
  */
 
@@ -52,7 +52,7 @@ function blockLineCount(b: Block): number {
 
 export function paginate(blocks: Block[], opts: PaginateOptions): PaginateResult {
   const { availHeight, lineHeight, paragraphSpacing, minOrphanLines } = opts
-  const minLines = Math.max(1, minOrphanLines)
+  const minLines = Math.max(0, minOrphanLines)
 
   const pages: Block[][] = [[]]
   let used = 0 // 当前页已用内容高度（不含末尾段间距）
@@ -89,7 +89,7 @@ export function paginate(blocks: Block[], opts: PaginateOptions): PaginateResult
     const slack = availHeight - used - gap
     const take = Math.floor(slack / lineHeight)
 
-    if (take >= minLines && total - take >= minLines) {
+    if (take >= 1 && take >= minLines && total - take >= minLines) {
       const head = sliceBlock(block, 0, take, block.isParaStart, false)
       const tail = sliceBlock(block, take, total, false, block.isParaEnd)
 

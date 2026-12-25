@@ -355,7 +355,7 @@ const appliedHint = computed(() => {
       v-if="!isChat"
       label="孤寡行保护"
       :modelValue="cfg.text.minOrphanLines"
-      :min="1"
+      :min="0"
       :max="5"
       unit="行"
       @update:modelValue="(v) => (cfg.text.minOrphanLines = Number(v))"

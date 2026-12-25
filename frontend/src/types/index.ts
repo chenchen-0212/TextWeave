@@ -130,6 +130,11 @@ export interface VeilMask {
   alpha: number
   topBoost: number
   bottomBoost: number
+  /** 文字四边内边距：在文字区外边距之外再向内收，0 为不额外内缩 */
+  padTop: number
+  padBottom: number
+  padLeft: number
+  padRight: number
 }
 
 export interface GradientMask {
@@ -147,6 +152,11 @@ export interface GradientMask {
    * 该值决定了可用文字区的上界：availH = H × (1 − transparentRatio) − padding × 2
    */
   transparentRatio: number
+  /** 文字四边内边距：在文字区外边距之外再向内收，0 为不额外内缩 */
+  padTop: number
+  padBottom: number
+  padLeft: number
+  padRight: number
 }
 
 export type MaskConfig = CardMask | VeilMask | GradientMask
@@ -1487,6 +1497,10 @@ export function defaultVeilMask(): VeilMask {
     alpha: 0.4,
     topBoost: 0,
     bottomBoost: 0,
+    padTop: 0,
+    padBottom: 0,
+    padLeft: 0,
+    padRight: 0,
   }
 }
 
@@ -1498,6 +1512,10 @@ export function defaultGradientMask(): GradientMask {
     maxAlpha: 0.85,
     solidRatio: 0.1,
     transparentRatio: 0.4,
+    padTop: 0,
+    padBottom: 0,
+    padLeft: 0,
+    padRight: 0,
   }
 }
 

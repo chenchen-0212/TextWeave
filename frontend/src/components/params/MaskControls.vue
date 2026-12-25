@@ -231,6 +231,41 @@ function patch(key: string, value: unknown): void {
         :decimals="2"
         @update:modelValue="(v) => patch('bottomBoost', v)"
       />
+      <ParamField
+        label="上内边距"
+        :modelValue="veil.padTop"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padTop', Number(v))"
+      />
+      <ParamField
+        label="下内边距"
+        :modelValue="veil.padBottom"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padBottom', Number(v))"
+      />
+      <ParamField
+        label="左内边距"
+        :modelValue="veil.padLeft"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padLeft', Number(v))"
+      />
+      <ParamField
+        label="右内边距"
+        :modelValue="veil.padRight"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padRight', Number(v))"
+      />
+      <div class="field-hint">
+        四边内边距在「文字区外边距」基础上再向内收：左右之和决定文字宽度，上下之和决定文字高度，0 表示不额外内缩。
+      </div>
     </template>
 
     <!-- 形态 C：渐变遮罩 -->
@@ -277,6 +312,41 @@ function patch(key: string, value: unknown): void {
       />
       <div class="field-hint">
         「透明起始」决定可用文字区高度：文字只能落在被遮罩覆盖的区域，改这个值会触发重新分页。
+      </div>
+      <ParamField
+        label="上内边距"
+        :modelValue="grad.padTop"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padTop', Number(v))"
+      />
+      <ParamField
+        label="下内边距"
+        :modelValue="grad.padBottom"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padBottom', Number(v))"
+      />
+      <ParamField
+        label="左内边距"
+        :modelValue="grad.padLeft"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padLeft', Number(v))"
+      />
+      <ParamField
+        label="右内边距"
+        :modelValue="grad.padRight"
+        :min="0"
+        :max="400"
+        unit="px"
+        @update:modelValue="(v) => patch('padRight', Number(v))"
+      />
+      <div class="field-hint">
+        四边内边距在「文字区外边距」基础上再向内收：左右之和决定文字宽度，上下之和决定文字高度，0 表示不额外内缩。
       </div>
     </template>
   </div>

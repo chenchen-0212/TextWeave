@@ -221,14 +221,14 @@ function testMaskRoundTrip() {
     {
       type: 'veil',
       mutate: (c) => {
-        c.mask = { type: 'veil', color: '#000000', alpha: 0.48, topBoost: 0.3, bottomBoost: 0.7 }
+        c.mask = { ...defaultMaskOfType('veil'), color: '#000000', alpha: 0.48, topBoost: 0.3, bottomBoost: 0.7 }
       },
     },
     {
       type: 'gradient',
       mutate: (c) => {
         c.mask = {
-          type: 'gradient',
+          ...defaultMaskOfType('gradient'),
           direction: 'both',
           color: '#0B1220',
           maxAlpha: 0.9,
@@ -256,7 +256,7 @@ function testMaskRoundTrip() {
   const cfg = makeConfig((c) => {
     c.cover.items[0].useOwnMask = true
     c.cover.items[0].mask = {
-      type: 'veil',
+      ...defaultMaskOfType('veil'),
       color: '#000000',
       alpha: 0.8,
       topBoost: 0,
@@ -374,7 +374,7 @@ function testMultiCover() {
           texts: [{ ...textEl('第二张封面'), fontSize: 120, fontWeight: 400, color: '#FFCC00' }],
           layout: 'bottom',
           useOwnMask: true,
-          mask: { type: 'veil', color: '#101820', alpha: 0.72, topBoost: 0.1, bottomBoost: 0.3 },
+          mask: { ...defaultMaskOfType('veil'), color: '#101820', alpha: 0.72, topBoost: 0.1, bottomBoost: 0.3 },
           background: {
             useOwn: true,
             path: 'D:\\local\\cover-b.jpg',
@@ -867,6 +867,16 @@ function testSanitize() {
     '孤寡行允许设为 0（关闭保护）',
     sanitizeConfig({ text: { minOrphanLines: 0 } }).text.minOrphanLines === 0,
   )
+  for (const mt of ['veil', 'gradient']) {
+    const c = defaultConfig()
+    c.mask = { ...defaultMaskOfType(mt), padTop: 31, padBottom: 52, padLeft: 63, padRight: 14 }
+    const m = decodeSharePayload(encodeShareCode(c, '边距测试')).config.mask
+    check(
+      `${mt} 四边内边距经分享码往返一致`,
+      m.type === mt && m.padTop === 31 && m.padBottom === 52 && m.padLeft === 63 && m.padRight === 14,
+      JSON.stringify(m),
+    )
+  }
   check('字体路径被强制清空（防注入本地路径）', clean.text.fontPath === '', clean.text.fontPath)
 
   check('封面字重回退 700', clean.cover.items[0].texts[0].fontWeight === 700, String(clean.cover.items[0].texts[0].fontWeight))
@@ -899,7 +909,7 @@ function testJsonPayload() {
 
   const cfg = makeConfig((c) => {
     c.cover.items[0].texts[0].text = '带引号"和换行\n的标题'
-    c.mask = { type: 'gradient', direction: 'top', color: '#123456', maxAlpha: 0.7, solidRatio: 0.2, transparentRatio: 0.5 }
+    c.mask = { ...defaultMaskOfType('gradient'), direction: 'top', color: '#123456', maxAlpha: 0.7, solidRatio: 0.2, transparentRatio: 0.5 }
   })
 
   const payload = buildSharePayload(cfg, 'JSON 测试')

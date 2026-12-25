@@ -157,13 +157,26 @@ function onMaskTypeChange(type: MaskType): void {
       blur: 0,
       position: 'stretchToFill',
     },
-    veil: { color: '#000000', alpha: 0.4, topBoost: 0, bottomBoost: 0 },
+    veil: {
+      color: '#000000',
+      alpha: 0.4,
+      topBoost: 0,
+      bottomBoost: 0,
+      padTop: 0,
+      padBottom: 0,
+      padLeft: 0,
+      padRight: 0,
+    },
     gradient: {
       direction: 'bottom',
       color: '#000000',
       maxAlpha: 0.85,
       solidRatio: 0.1,
       transparentRatio: 0.4,
+      padTop: 0,
+      padBottom: 0,
+      padLeft: 0,
+      padRight: 0,
     },
   }
   setCover('mask', { type, ...defaults[type] })

@@ -765,6 +765,32 @@ function testCustomMask() {
       Math.abs(asymGeo.availH - (asym.canvas.height - asym.text.padding * 2 - 80)) < 0.01,
     `${asymGeo.availW}x${asymGeo.availH}`,
   )
+
+  // 全图遮罩与渐变遮罩的四边内边距：默认 0 不改原可用区，非 0 时起点与可用宽高同步变化
+  for (const mt of ['veil', 'gradient']) {
+    const base = defaultConfig()
+    base.constraint.enable = false
+    base.mask = types.defaultMaskOfType(mt)
+    const g0 = layout.computeGeometry(base, base.text.fontSize)
+    const o0 = masks.getTextOrigin(base, base.mask, g0)
+    const zeroOk =
+      Math.abs(g0.availW - (base.canvas.width - base.text.padding * 2)) < 0.01 &&
+      o0.x === base.text.padding &&
+      o0.y === base.text.padding
+
+    base.mask = { ...base.mask, padTop: 30, padBottom: 50, padLeft: 60, padRight: 20 }
+    const g1 = layout.computeGeometry(base, base.text.fontSize)
+    const o1 = masks.getTextOrigin(base, base.mask, g1)
+    check(`${mt} 默认内边距为 0 时不额外收缩文字区`, zeroOk)
+    check(
+      `${mt} 四边内边距分别生效（含 0 最小值不被夹到 16）`,
+      Math.abs(g1.availW - (base.canvas.width - base.text.padding * 2 - 80)) < 0.01 &&
+        Math.abs(g1.maskPadY - 80) < 0.01 &&
+        o1.x === base.text.padding + 60 &&
+        o1.y === base.text.padding + 30,
+      `${g1.availW} / ${o1.x},${o1.y}`,
+    )
+  }
 }
 
 function testForumLayout() {

@@ -732,6 +732,10 @@ function sanitizeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
       alpha: num(m.alpha, veil.alpha, 0, 1),
       topBoost: num(m.topBoost, veil.topBoost, 0, 1),
       bottomBoost: num(m.bottomBoost, veil.bottomBoost, 0, 1),
+      padTop: num(m.padTop, 0, 0, 400),
+      padBottom: num(m.padBottom, 0, 0, 400),
+      padLeft: num(m.padLeft, 0, 0, 400),
+      padRight: num(m.padRight, 0, 0, 400),
     }
   }
 
@@ -752,6 +756,10 @@ function sanitizeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
     maxAlpha: num(m.maxAlpha, grad.maxAlpha, 0, 1),
     solidRatio,
     transparentRatio: Math.max(transparentRatio, solidRatio + 0.01),
+    padTop: num(m.padTop, 0, 0, 400),
+    padBottom: num(m.padBottom, 0, 0, 400),
+    padLeft: num(m.padLeft, 0, 0, 400),
+    padRight: num(m.padRight, 0, 0, 400),
   }
 }
 
@@ -1027,17 +1035,24 @@ function encodeMask(mask: MaskConfig): unknown[] {
       // v8 的 11 格改作右内边距，v10 追加 12 / 13 为上 / 下
       return [...head, r0(mask.padRight), r0(mask.padTop), r0(mask.padBottom)]
     }
-    case 'veil':
-      return ['v', mask.color, r2(mask.alpha), r2(mask.topBoost), r2(mask.bottomBoost)]
-    default:
-      return [
+    case 'veil': {
+      const head: unknown[] = ['v', mask.color, r2(mask.alpha), r2(mask.topBoost), r2(mask.bottomBoost)]
+      if (mask.padLeft === 0 && mask.padRight === 0 && mask.padTop === 0 && mask.padBottom === 0) return head
+      return [...head, r0(mask.padLeft), r0(mask.padRight), r0(mask.padTop), r0(mask.padBottom)]
+    }
+    default: {
+      const g = mask as GradientMask
+      const head: unknown[] = [
         'g',
-        enc(GRADIENT_DIR, (mask as GradientMask).direction, 'b'),
+        enc(GRADIENT_DIR, g.direction, 'b'),
         mask.color,
-        r2((mask as GradientMask).maxAlpha),
-        r2((mask as GradientMask).solidRatio),
-        r2((mask as GradientMask).transparentRatio),
+        r2(g.maxAlpha),
+        r2(g.solidRatio),
+        r2(g.transparentRatio),
       ]
+      if (g.padLeft === 0 && g.padRight === 0 && g.padTop === 0 && g.padBottom === 0) return head
+      return [...head, r0(g.padLeft), r0(g.padRight), r0(g.padTop), r0(g.padBottom)]
+    }
   }
 }
 
@@ -1081,6 +1096,11 @@ function decodeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
         alpha: raw[2],
         topBoost: raw[3],
         bottomBoost: raw[4],
+        // 索引 5..8：追加的四边内边距，旧分享码缺失时交给 sanitize 补 0
+        padLeft: raw[5],
+        padRight: raw[6],
+        padTop: raw[7],
+        padBottom: raw[8],
       },
       fallback,
     )
@@ -1093,6 +1113,11 @@ function decodeMask(raw: unknown, fallback: MaskConfig): MaskConfig {
       maxAlpha: raw[3],
       solidRatio: raw[4],
       transparentRatio: raw[5],
+      // 索引 6..9：追加的四边内边距
+      padLeft: raw[6],
+      padRight: raw[7],
+      padTop: raw[8],
+      padBottom: raw[9],
     },
     fallback,
   )

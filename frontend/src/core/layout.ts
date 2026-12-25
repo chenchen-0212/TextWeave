@@ -67,12 +67,11 @@ export function computeGeometry(cfg: StyleConfig, fontSize: number, spacingFacto
   const k = fontSize / base
 
   const padding = Math.max(MIN_PADDING, cfg.text.padding * k)
-  // 四边各自按比例缩放并保底，再按水平/垂直各自求和——可用区只关心两侧之和
-  const side = (v: number): number => Math.max(MIN_MASK_PAD, v * k)
-  const maskPadX =
-    cfg.mask.type === 'card' ? side(cfg.mask.padLeft) + side(cfg.mask.padRight) : 0
-  const maskPadY =
-    cfg.mask.type === 'card' ? side(cfg.mask.padTop) + side(cfg.mask.padBottom) : 0
+  // 四边各自按比例缩放；卡片保底 MIN_MASK_PAD，全图/渐变允许 0（不额外内缩）
+  const side = (v: number): number =>
+    cfg.mask.type === 'card' ? Math.max(MIN_MASK_PAD, v * k) : Math.max(0, v * k)
+  const maskPadX = side(cfg.mask.padLeft) + side(cfg.mask.padRight)
+  const maskPadY = side(cfg.mask.padTop) + side(cfg.mask.padBottom)
 
   const W = cfg.canvas.width
   const H = cfg.canvas.height
@@ -87,21 +86,21 @@ export function computeGeometry(cfg: StyleConfig, fontSize: number, spacingFacto
       break
 
     case 'veil':
-      availW = W - padding * 2
-      availH = H - padding * 2
+      availW = W - padding * 2 - maskPadX
+      availH = H - padding * 2 - maskPadY
       break
 
     case 'gradient':
     default: {
-      availW = W - padding * 2
+      availW = W - padding * 2 - maskPadX
       if (cfg.mask.type === 'gradient' && cfg.mask.direction !== 'both') {
         // 只有从 transparentRatio 之下才是被遮罩覆盖的区域，文字必须落在这一段里。
         // 这是本项目与「画布高度是常量」的卡片类工具最本质的算法差异：
         // 可用高度是参数的函数，改这个比例会直接触发重新分页。
         const ratio = clamp(cfg.mask.transparentRatio, 0.05, 0.95)
-        availH = H * (1 - ratio) - padding * 2
+        availH = H * (1 - ratio) - padding * 2 - maskPadY
       } else {
-        availH = H - padding * 2
+        availH = H - padding * 2 - maskPadY
       }
       break
     }
@@ -254,8 +253,8 @@ export function layoutCoverTextBoxes(
   // 封面尺寸与正文解耦：这里取的是「封面画布」，不是正文画布
   const { width: W, height: H } = pageCanvasSize(cfg, 'cover')
   const mask: MaskConfig = item.useOwnMask ? item.mask : cfg.mask
-  const padTop = mask.type === 'card' ? mask.padTop : 0
-  const padBottom = mask.type === 'card' ? mask.padBottom : 0
+  const padTop = mask.padTop
+  const padBottom = mask.padBottom
 
   // 自动版式的纵向锚点（归一化）：靠上留上内边距，靠下留下内边距
   const safeTop = cfg.text.padding + padTop

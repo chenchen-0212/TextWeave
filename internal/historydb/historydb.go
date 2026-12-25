@@ -133,21 +133,26 @@ func (s *Store) list(table string) (string, error) {
 	}
 	defer rows.Close()
 
-	out := make([]json.RawMessage, 0)
+	// data 在写入时已校验为合法 JSON 对象，直接拼接，避免二次序列化重转义
+	var sb strings.Builder
+	sb.WriteByte('[')
+	first := true
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
 			return "", err
 		}
-		if json.Valid([]byte(raw)) {
-			out = append(out, json.RawMessage(raw))
+		if !first {
+			sb.WriteByte(',')
 		}
+		first = false
+		sb.WriteString(raw)
 	}
+	sb.WriteByte(']')
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(out)
-	return string(b), err
+	return sb.String(), nil
 }
 
 // migrateJSONFile 把旧版 JSON 数组文件导入表里（同 id 以文件为准），

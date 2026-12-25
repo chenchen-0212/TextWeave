@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -17,6 +18,7 @@ import (
 	"textweave/internal/config"
 	"textweave/internal/fonts"
 	"textweave/internal/fsutil"
+	"textweave/internal/historydb"
 	"textweave/internal/imageinfo"
 	"textweave/internal/picker"
 	"textweave/internal/pyexec"
@@ -25,7 +27,7 @@ import (
 )
 
 // Version 应用版本号，随构建可注入。
-var Version = "0.9.3"
+var Version = "0.9.4"
 
 // App 是暴露给前端的绑定对象。
 //
@@ -36,6 +38,9 @@ type App struct {
 	runner *pyexec.Runner
 	// agent 是本地控制口，供外部 agent 下发指令；启动失败时为 nil，不影响本体
 	agent *agentapi.Server
+	// histDB 存历史快照与 AI 日志，首次访问时惰性打开
+	histMu sync.Mutex
+	histDB *historydb.Store
 }
 
 // NewApp 创建应用实例。
@@ -65,6 +70,26 @@ func (a *App) shutdown(_ context.Context) {
 		a.agent.Close()
 		a.agent = nil
 	}
+	a.histMu.Lock()
+	if a.histDB != nil {
+		_ = a.histDB.Close()
+		a.histDB = nil
+	}
+	a.histMu.Unlock()
+}
+
+func (a *App) historyStore() (*historydb.Store, error) {
+	a.histMu.Lock()
+	defer a.histMu.Unlock()
+	if a.histDB != nil {
+		return a.histDB, nil
+	}
+	s, err := historydb.Open(config.MustDir())
+	if err != nil {
+		return nil, err
+	}
+	a.histDB = s
+	return s, nil
 }
 
 // AgentReply 前端处理完一条 agent 指令后的回执，把结果交回等待中的 HTTP 请求。
@@ -184,6 +209,89 @@ func (a *App) WriteCache(name string, raw string) error {
 		return fmt.Errorf("内容不是合法 JSON，已拒绝写入")
 	}
 	return config.WriteCache(name, raw)
+}
+
+// ------------------------------------------------ 历史快照与 AI 日志（SQLite）
+
+// LoadHistory 返回历史快照 JSON 数组字符串（首次调用会导入旧 history.json）。
+func (a *App) LoadHistory() (string, error) {
+	s, err := a.historyStore()
+	if err != nil {
+		return "", err
+	}
+	return s.ListHistory()
+}
+
+// SaveHistoryEntry 新增或原地更新一条历史快照（JSON 对象字符串）。
+func (a *App) SaveHistoryEntry(entry string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.SaveHistoryEntry(entry)
+}
+
+// ImportHistory 批量导入历史快照（用于合并 localStorage 旧数据）。
+func (a *App) ImportHistory(raw string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.ImportHistory(raw)
+}
+
+// DeleteHistoryEntries 按 id 删除一条或多条历史快照。
+func (a *App) DeleteHistoryEntries(ids []string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.DeleteHistory(ids)
+}
+
+// ClearHistory 清空全部历史快照。
+func (a *App) ClearHistory() error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.ClearHistory()
+}
+
+// LoadAILogs 返回 AI 生成日志 JSON 数组字符串（首次调用会导入旧 ai-log.json）。
+func (a *App) LoadAILogs() (string, error) {
+	s, err := a.historyStore()
+	if err != nil {
+		return "", err
+	}
+	return s.ListAILogs()
+}
+
+// SaveAILog 新增或原地更新一条 AI 日志，最多保留 30 条。
+func (a *App) SaveAILog(entry string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.SaveAILog(entry)
+}
+
+// DeleteAILog 删除一条 AI 日志。
+func (a *App) DeleteAILog(id string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.DeleteAILog(id)
+}
+
+// ClearAILogs 清空全部 AI 日志。
+func (a *App) ClearAILogs() error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.ClearAILogs()
 }
 
 // ---------------------------------------------------------------- AI 封面

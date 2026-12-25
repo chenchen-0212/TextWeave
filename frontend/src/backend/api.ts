@@ -15,13 +15,20 @@ import {
   AgentReply,
   AppInfo,
   CancelCover,
+  ClearAILogs,
+  ClearHistory,
   ConfigDir,
+  DeleteAILog,
+  DeleteHistoryEntries,
   GenerateCover,
   GetUITheme,
   ImportFont,
+  ImportHistory,
   ListFonts,
   LoadAIConfig,
+  LoadAILogs,
   LoadConfig,
+  LoadHistory,
   OptimizeText,
   PickAIConfigFile,
   PickAIConfigSavePath,
@@ -39,7 +46,9 @@ import {
   RemoveFont,
   RevealInFolder,
   SaveAIConfig,
+  SaveAILog,
   SaveConfig,
+  SaveHistoryEntry,
   SaveImage,
   SetUITheme,
   SaveZip,
@@ -269,6 +278,46 @@ export async function getConfigDir(): Promise<string> {
   } catch {
     return ''
   }
+}
+
+// ---------------------------------------------------------------- 历史与 AI 日志（SQLite）
+
+/** 读取历史快照（Go 侧首次读取会自动导入旧 history.json）。返回 JSON 数组字符串。 */
+export async function listHistory(): Promise<string> {
+  return (await LoadHistory()) || '[]'
+}
+
+export async function saveHistoryEntry(entry: unknown): Promise<void> {
+  await SaveHistoryEntry(JSON.stringify(entry))
+}
+
+export async function importHistoryEntries(raw: string): Promise<void> {
+  await ImportHistory(raw)
+}
+
+export async function deleteHistoryEntries(ids: string[]): Promise<void> {
+  if (ids.length) await DeleteHistoryEntries(ids)
+}
+
+export async function clearHistoryEntries(): Promise<void> {
+  await ClearHistory()
+}
+
+/** 读取 AI 日志（Go 侧首次读取会自动导入旧 ai-log.json）。返回 JSON 数组字符串。 */
+export async function listAILogs(): Promise<string> {
+  return (await LoadAILogs()) || '[]'
+}
+
+export async function saveAILog(entry: unknown): Promise<void> {
+  await SaveAILog(JSON.stringify(entry))
+}
+
+export async function deleteAILog(id: string): Promise<void> {
+  await DeleteAILog(id)
+}
+
+export async function clearAILogs(): Promise<void> {
+  await ClearAILogs()
 }
 
 // ---------------------------------------------------------------- 字体

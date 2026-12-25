@@ -140,7 +140,7 @@ TextWeave 落在两者的交集上：**分段分页引擎 + 背景图叠字渲�
 - 工具栏「AI 生成日志」把**图片生成**、**帖子生成**、**对话生成**与**问答生成**分成四个可折叠的树节点。
 - 图片记录保留提示词、请求配置、缩略图、另存为与定位；帖子记录保留标题、风格、站点、字数、书评与耗时；对话记录保留标题、风格、消息数、角色数与字数；问答记录保留标题、风格、字数与互动数字。
 - 每次成功记录耗时；旧记录没有耗时字段时自动隐藏。
-- 日志最多保留 30 条，存于 `ai-log.json`。
+- 日志最多保留 30 条，存于本机 SQLite 数据库 `textweave.db`（首次启动自动导入旧版 `ai-log.json`，原文件改名为 `ai-log.json.migrated.bak` 备份）。
 
 ### 历史与队列
 
@@ -171,9 +171,9 @@ TextWeave 落在两者的交集上：**分段分页引擎 + 背景图叠字渲�
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows x64 | `TextWeave-0.9.3-windows-amd64-portable.exe` | 便携版，双击即用，无需安装 |
-| Windows x64 | `TextWeave-0.9.3-windows-amd64-setup.exe` | NSIS 安装包 |
-| macOS | `TextWeave-0.9.3-macos-universal.dmg` | 拖拽安装，兼容 Apple Silicon 与 Intel |
+| Windows x64 | `TextWeave-0.9.4-windows-amd64-portable.exe` | 便携版，双击即用，无需安装 |
+| Windows x64 | `TextWeave-0.9.4-windows-amd64-setup.exe` | NSIS 安装包 |
+| macOS | `TextWeave-0.9.4-macos-universal.dmg` | 拖拽安装，兼容 Apple Silicon 与 Intel |
 
 **运行要求**：
 
@@ -446,8 +446,8 @@ task --list                    # 安装了 go-task 时可查看全部任务
 ```
 config.json   # 图文 / 论坛 / 对话 / 问答参数
 ai.json       # 供应商配置（含密钥，权限 0600）
-ai-log.json   # 图片、帖子、对话与问答生成日志（最多 30 条）
-history.json  # 历史快照（按作品名 + 原文哈希分组）
+textweave.db  # SQLite 数据库：历史快照（按作品名 + 原文哈希分组）与 AI 生成日志（最多 30 条）
+              # 首次启动自动迁移旧 history.json / ai-log.json，原文件改名为 *.migrated.bak 备份
 covers/       # AI 生成的封面图片
 ```
 

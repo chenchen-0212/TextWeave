@@ -12,7 +12,15 @@ export function AppInfo():Promise<Record<string, string>>;
 
 export function CancelCover(arg1:string):Promise<void>;
 
+export function ClearAILogs():Promise<void>;
+
+export function ClearHistory():Promise<void>;
+
 export function ConfigDir():Promise<string>;
+
+export function DeleteAILog(arg1:string):Promise<void>;
+
+export function DeleteHistoryEntries(arg1:Array<string>):Promise<void>;
 
 export function GenerateCover(arg1:string,arg2:aicover.Request):Promise<aicover.Result>;
 
@@ -20,11 +28,17 @@ export function GetUITheme():Promise<string>;
 
 export function ImportFont(arg1:string):Promise<fonts.Entry>;
 
+export function ImportHistory(arg1:string):Promise<void>;
+
 export function ListFonts():Promise<Array<fonts.Entry>>;
 
 export function LoadAIConfig():Promise<string>;
 
+export function LoadAILogs():Promise<string>;
+
 export function LoadConfig():Promise<string>;
+
+export function LoadHistory():Promise<string>;
 
 export function OptimizeText(arg1:string,arg2:aicover.OptimizeRequest):Promise<aicover.OptimizeResult>;
 
@@ -62,7 +76,11 @@ export function RevealInFolder(arg1:string):Promise<void>;
 
 export function SaveAIConfig(arg1:string):Promise<void>;
 
+export function SaveAILog(arg1:string):Promise<void>;
+
 export function SaveConfig(arg1:string):Promise<void>;
+
+export function SaveHistoryEntry(arg1:string):Promise<void>;
 
 export function SaveImage(arg1:string,arg2:string,arg3:string):Promise<string>;
 

@@ -135,8 +135,7 @@ type AILogDraft =
   | Omit<AIChatLogEntry, 'id' | 'ts'>
   | Omit<AIQaLogEntry, 'id' | 'ts'>
 
-/** 日志文件，存于应用数据目录；超过上限丢弃最旧的 */
-const LOG_FILE = 'ai-log.json'
+/** 日志存于应用数据目录的 SQLite；超过上限丢弃最旧的 */
 const LOG_LIMIT = 30
 
 function defaultConfig(): AIConfig {
@@ -557,7 +556,7 @@ export const useAIStore = defineStore('ai', () => {
       comments: comments.map((c) => ({ author: c.author, content: c.content })),
     }
     logs.value = next
-    persistLogs()
+    persistLog(next[idx])
   }
 
   /** 导出当前配置到用户选的文件；文件含 API Key，只应留在本机 */
@@ -597,7 +596,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // ---------------------------------------------------------------- 生图日志
 
-  /** 单条校验：ai-log.json 可能被手工改动，坏条目丢弃，避免列表渲染崩溃。 */
+  /** 单条校验：日志可能来自旧 ai-log.json 迁移，坏条目丢弃，避免列表渲染崩溃。 */
   function parseLogs(raw: string): AILogEntry[] {
     if (!raw) return []
     try {
@@ -690,7 +689,7 @@ export const useAIStore = defineStore('ai', () => {
     if (!logsPromise) {
       logsPromise = (async () => {
         try {
-          logs.value = parseLogs(await api.readCache(LOG_FILE))
+          logs.value = parseLogs(await api.listAILogs())
         } catch {
           logs.value = []
         }
@@ -699,32 +698,30 @@ export const useAIStore = defineStore('ai', () => {
     return logsPromise
   }
 
-  function persistLogs(): void {
-    void api.writeCache(LOG_FILE, JSON.stringify(logs.value)).catch(() => {
-      // 写盘失败不影响生成，下次记录会重试
+  function persistLog(entry: AILogEntry): void {
+    void api.saveAILog(entry).catch(() => {
+      // 写库失败不影响生成，下次记录会重试
     })
   }
 
   function recordLog(entry: AILogDraft): void {
-    logs.value = [
-      {
-        ...entry,
-        id: `ailog-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        ts: Date.now(),
-      },
-      ...logs.value,
-    ].slice(0, LOG_LIMIT)
-    persistLogs()
+    const full = {
+      ...entry,
+      id: `ailog-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      ts: Date.now(),
+    } as AILogEntry
+    logs.value = [full, ...logs.value].slice(0, LOG_LIMIT)
+    persistLog(full)
   }
 
   function removeLog(id: string): void {
     logs.value = logs.value.filter((l) => l.id !== id)
-    persistLogs()
+    void api.deleteAILog(id).catch(() => {})
   }
 
   function clearLogs(): void {
     logs.value = []
-    persistLogs()
+    void api.clearAILogs().catch(() => {})
   }
 
   async function generate(): Promise<void> {

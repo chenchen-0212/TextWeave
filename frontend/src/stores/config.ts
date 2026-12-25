@@ -709,7 +709,7 @@ export const useAppStore = defineStore('app', () => {
       // 配置损坏时静默回退到默认值，不阻塞启动
     }
 
-    // 历史记录：优先读文件，首次启动迁移旧版 localStorage
+    // 历史记录：从 SQLite 载入（自动迁移旧 history.json 与更早的 localStorage）
     exportHistory.value = await loadHistory()
 
     // 2) 环境信息
@@ -1713,11 +1713,9 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ 历史任务存档（N-06）
 
-  /** 旧版本存在 localStorage，仅用于首次启动迁移 */
+  /** 更早的版本存在 localStorage，仅用于首次启动迁移 */
   const HISTORY_STORAGE_KEY = 'textweave.history.v1'
-  /** 历史快照文件，存于应用数据目录（与 config.json 同级） */
-  const HISTORY_FILE = 'history.json'
-  /** 迁移前把旧数据原样留一份，便于人工找回 */
+  /** 迁移前把旧 localStorage 数据原样留一份，便于人工找回 */
   const HISTORY_LEGACY_BACKUP = 'history.localstorage.bak.json'
   const HISTORY_TEXT_LIMIT = 20000
 
@@ -1775,7 +1773,7 @@ export const useAppStore = defineStore('app', () => {
     return `${workNameOf(h)}\u0000${sourceHashOf(h)}`
   }
 
-  /** 单条校验：history.json 可能被手工修改，坏条目丢弃，避免列表渲染崩溃。 */
+  /** 单条校验：历史快照可能来自旧 JSON 文件或手工改动，坏条目丢弃，避免列表渲染崩溃。 */
   function normalizeHistoryEntry(raw: unknown): HistoryEntry | null {
     const it = (raw ?? {}) as Partial<HistoryEntry>
     if (typeof it.id !== 'string' || !it.id) return null
@@ -1830,12 +1828,17 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 载入历史：以 history.json 为准，首次启动把旧版本 localStorage 数据合并进来。
-   *
-   * 合并而不是直接丢弃，是为了兼容「装新版后又回退跑旧版」：
-   * 旧版只会写 localStorage，再次升级时这些记录还能回到文件里。
+   * 载入历史：以 SQLite 为准（Go 侧已先合并旧 history.json），
+   * 再把更早期 localStorage 里的历史合并写库。
    */
   async function loadHistory(): Promise<HistoryEntry[]> {
+    let disk: HistoryEntry[] | null = null
+    try {
+      disk = parseHistory(await api.listHistory())
+    } catch {
+      disk = null
+    }
+
     let legacyRaw = ''
     try {
       legacyRaw = localStorage.getItem(HISTORY_STORAGE_KEY) || ''
@@ -1843,38 +1846,33 @@ export const useAppStore = defineStore('app', () => {
       // 隐私模式 / 禁用存储
     }
     const legacy = parseHistory(legacyRaw)
-
-    // 读盘失败与「文件不存在」必须区分：读失败时不能用旧数据覆盖文件
-    let diskRaw: string | null = null
-    try {
-      diskRaw = await api.readCache(HISTORY_FILE)
-    } catch {
-      diskRaw = null
-    }
-    if (diskRaw === null) return legacy
-
-    const disk = parseHistory(diskRaw)
+    if (disk === null) return legacy
     if (legacy.length === 0) return disk
 
     const byId = new Map<string, HistoryEntry>()
     for (const e of legacy) byId.set(e.id, e)
-    for (const e of disk) byId.set(e.id, e) // 同 id 以磁盘为准
+    for (const e of disk) byId.set(e.id, e) // 同 id 以库里已有数据为准
     const merged = [...byId.values()].sort((a, b) => b.ts - a.ts)
 
     try {
+      await api.importHistoryEntries(JSON.stringify(merged))
       await api.writeCache(HISTORY_LEGACY_BACKUP, legacyRaw)
-      await api.writeCache(HISTORY_FILE, JSON.stringify(merged))
       localStorage.removeItem(HISTORY_STORAGE_KEY)
     } catch {
-      // 写盘失败：旧键保留，下次启动重试
+      // 写库失败：旧键保留，下次启动重试
     }
     return merged
   }
 
-  function persistHistory(): void {
-    void api.writeCache(HISTORY_FILE, JSON.stringify(exportHistory.value)).catch(() => {
-      // 写入失败不影响导出主流程，下次变更会整份重写
+  /** 单条 upsert 到 SQLite；不改动内存中的顺序。 */
+  function persistEntry(entry: HistoryEntry): void {
+    void api.saveHistoryEntry(entry).catch(() => {
+      // 写库失败不影响导出主流程，下次变更会重试
     })
+  }
+
+  function removeEntriesFromDB(ids: string[]): void {
+    void api.deleteHistoryEntries(ids).catch(() => {})
   }
 
   /**
@@ -1928,7 +1926,8 @@ export const useAppStore = defineStore('app', () => {
       entry,
       ...exportHistory.value.filter((h) => !same || h.id !== same.id),
     ]
-    persistHistory()
+    if (same) removeEntriesFromDB([same.id])
+    persistEntry(entry)
   }
 
   /** 对话生成成功后存档，历史记录里可直接复现这份材料。 */
@@ -1966,7 +1965,8 @@ export const useAppStore = defineStore('app', () => {
       entry,
       ...exportHistory.value.filter((h) => !same || h.id !== same.id),
     ]
-    persistHistory()
+    if (same) removeEntriesFromDB([same.id])
+    persistEntry(entry)
   }
 
   /**
@@ -1989,12 +1989,12 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     const entry = exportHistory.value[idx]
-    exportHistory.value = exportHistory.value.map((h, i) =>
-      i === idx
-        ? { ...entry, chat: JSON.parse(JSON.stringify(material)) as ChatMaterial }
-        : h,
-    )
-    persistHistory()
+    const updated: HistoryEntry = {
+      ...entry,
+      chat: JSON.parse(JSON.stringify(material)) as ChatMaterial,
+    }
+    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
+    persistEntry(updated)
   }
 
   let chatHistoryTimer: number | undefined
@@ -2046,7 +2046,8 @@ export const useAppStore = defineStore('app', () => {
       entry,
       ...exportHistory.value.filter((h) => !same || h.id !== same.id),
     ]
-    persistHistory()
+    if (same) removeEntriesFromDB([same.id])
+    persistEntry(entry)
   }
 
   /** 问答材料改动后回写历史快照；没有生成记录时补一条。 */
@@ -2066,12 +2067,12 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     const entry = exportHistory.value[idx]
-    exportHistory.value = exportHistory.value.map((h, i) =>
-      i === idx
-        ? { ...entry, qa: JSON.parse(JSON.stringify(material)) as QaMaterial }
-        : h,
-    )
-    persistHistory()
+    const updated: HistoryEntry = {
+      ...entry,
+      qa: JSON.parse(JSON.stringify(material)) as QaMaterial,
+    }
+    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
+    persistEntry(updated)
   }
 
   let qaHistoryTimer: number | undefined
@@ -2109,12 +2110,12 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     const entry = exportHistory.value[idx]
-    exportHistory.value = exportHistory.value.map((h, i) =>
-      i === idx
-        ? { ...entry, forum: JSON.parse(JSON.stringify(material)) as ForumMaterial }
-        : h,
-    )
-    persistHistory()
+    const updated: HistoryEntry = {
+      ...entry,
+      forum: JSON.parse(JSON.stringify(material)) as ForumMaterial,
+    }
+    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
+    persistEntry(updated)
   }
 
   /** 材料改动后自动回写历史快照（包括右侧背景图参数与编辑器里的即时修改）。 */
@@ -2185,7 +2186,7 @@ export const useAppStore = defineStore('app', () => {
     )
     if (dup) return
     exportHistory.value = [entry, ...exportHistory.value]
-    persistHistory()
+    persistEntry(entry)
   }
 
   /** 恢复一条历史快照：配置 + 文本 + 背景图一并回到工作区。 */
@@ -2218,19 +2219,19 @@ export const useAppStore = defineStore('app', () => {
 
   function removeHistory(id: string): void {
     exportHistory.value = exportHistory.value.filter((h) => h.id !== id)
-    persistHistory()
+    removeEntriesFromDB([id])
   }
 
-  /** 删除一条分组下的全部快照（图文 + 帖子），一次写盘。 */
+  /** 删除一条分组下的全部快照（图文 + 帖子），一次落库。 */
   function removeHistoryGroup(ids: string[]): void {
     const set = new Set(ids)
     exportHistory.value = exportHistory.value.filter((h) => !set.has(h.id))
-    persistHistory()
+    removeEntriesFromDB(ids)
   }
 
   function clearHistory(): void {
     exportHistory.value = []
-    persistHistory()
+    void api.clearHistoryEntries().catch(() => {})
   }
 
   function formatTime(ts: number): string {

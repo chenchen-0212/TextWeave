@@ -14,8 +14,24 @@ export function CancelCover(arg1) {
   return window['go']['main']['App']['CancelCover'](arg1);
 }
 
+export function ClearAILogs() {
+  return window['go']['main']['App']['ClearAILogs']();
+}
+
+export function ClearHistory() {
+  return window['go']['main']['App']['ClearHistory']();
+}
+
 export function ConfigDir() {
   return window['go']['main']['App']['ConfigDir']();
+}
+
+export function DeleteAILog(arg1) {
+  return window['go']['main']['App']['DeleteAILog'](arg1);
+}
+
+export function DeleteHistoryEntries(arg1) {
+  return window['go']['main']['App']['DeleteHistoryEntries'](arg1);
 }
 
 export function GenerateCover(arg1, arg2) {
@@ -30,6 +46,10 @@ export function ImportFont(arg1) {
   return window['go']['main']['App']['ImportFont'](arg1);
 }
 
+export function ImportHistory(arg1) {
+  return window['go']['main']['App']['ImportHistory'](arg1);
+}
+
 export function ListFonts() {
   return window['go']['main']['App']['ListFonts']();
 }
@@ -38,8 +58,16 @@ export function LoadAIConfig() {
   return window['go']['main']['App']['LoadAIConfig']();
 }
 
+export function LoadAILogs() {
+  return window['go']['main']['App']['LoadAILogs']();
+}
+
 export function LoadConfig() {
   return window['go']['main']['App']['LoadConfig']();
+}
+
+export function LoadHistory() {
+  return window['go']['main']['App']['LoadHistory']();
 }
 
 export function OptimizeText(arg1, arg2) {
@@ -114,8 +142,16 @@ export function SaveAIConfig(arg1) {
   return window['go']['main']['App']['SaveAIConfig'](arg1);
 }
 
+export function SaveAILog(arg1) {
+  return window['go']['main']['App']['SaveAILog'](arg1);
+}
+
 export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
+}
+
+export function SaveHistoryEntry(arg1) {
+  return window['go']['main']['App']['SaveHistoryEntry'](arg1);
 }
 
 export function SaveImage(arg1, arg2, arg3) {

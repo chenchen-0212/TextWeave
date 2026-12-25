@@ -34,8 +34,16 @@ export function DeleteHistoryEntries(arg1) {
   return window['go']['main']['App']['DeleteHistoryEntries'](arg1);
 }
 
+export function DeleteHistoryGroup(arg1) {
+  return window['go']['main']['App']['DeleteHistoryGroup'](arg1);
+}
+
 export function GenerateCover(arg1, arg2) {
   return window['go']['main']['App']['GenerateCover'](arg1, arg2);
+}
+
+export function GetHistoryEntry(arg1) {
+  return window['go']['main']['App']['GetHistoryEntry'](arg1);
 }
 
 export function GetUITheme() {
@@ -54,6 +62,10 @@ export function ListFonts() {
   return window['go']['main']['App']['ListFonts']();
 }
 
+export function ListHistoryGroups(arg1, arg2) {
+  return window['go']['main']['App']['ListHistoryGroups'](arg1, arg2);
+}
+
 export function LoadAIConfig() {
   return window['go']['main']['App']['LoadAIConfig']();
 }
@@ -64,10 +76,6 @@ export function LoadAILogs() {
 
 export function LoadConfig() {
   return window['go']['main']['App']['LoadConfig']();
-}
-
-export function LoadHistory() {
-  return window['go']['main']['App']['LoadHistory']();
 }
 
 export function OptimizeText(arg1, arg2) {
@@ -164,6 +172,10 @@ export function SaveZip(arg1, arg2, arg3) {
 
 export function SetUITheme(arg1) {
   return window['go']['main']['App']['SetUITheme'](arg1);
+}
+
+export function UpdateHistoryMaterial(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UpdateHistoryMaterial'](arg1, arg2, arg3, arg4);
 }
 
 export function WriteCache(arg1, arg2) {

@@ -35,6 +35,12 @@ function closeAIConfig(): void {
   ai.configOpen = false
 }
 
+function confirmClearHistory(): void {
+  if (window.confirm('确定清空全部历史记录吗？清空后无法恢复（已导出到文件夹的图片不受影响）。')) {
+    store.clearHistory()
+  }
+}
+
 // 工具栏上的日志角标要在启动时就准确，不能等第一次打开日志面板
 void ai.loadLogs()
 
@@ -139,6 +145,16 @@ function quickSaveTemplate(): void {
       :subtitle="`${store.historyGroups.length} 条 · 作品名 + 原文哈希合并存档`"
       @close="openPanel = null"
     >
+      <template #actions>
+        <button
+          v-if="store.historyGroups.length > 0"
+          class="btn sm ghost"
+          type="button"
+          @click="confirmClearHistory"
+        >
+          清空历史
+        </button>
+      </template>
       <HistoryPanel @restored="openPanel = null" />
     </ModalDialog>
 

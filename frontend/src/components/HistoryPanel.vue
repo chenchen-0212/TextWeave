@@ -1,12 +1,38 @@
 <script setup lang="ts">
-/** 历史记录：按原文合并图文/帖子/对话/问答快照，一条记录里分别复现。 */
+/** 历史记录：按分组游标分页加载轻量摘要，触底加载下一页；点复现再按 id 读取完整快照。 */
 
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/config'
 
 const store = useAppStore()
 const emit = defineEmits<{ restored: [] }>()
 
-type HistEntry = (typeof store.exportHistory)[number]
+type HistSummary = (typeof store.exportHistory)[number]
+type HistGroup = { key: string; entries: HistSummary[] }
+
+const loadMoreEl = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+
+onMounted(() => {
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) void store.loadMoreHistory()
+    },
+    { rootMargin: '80px' },
+  )
+  if (loadMoreEl.value) observer.observe(loadMoreEl.value)
+})
+
+// 首屏分页返回前 historyHasMore 还是 false，哨兵元素后挂载时需补注册观察
+watch(loadMoreEl, (el, prev) => {
+  if (prev) observer?.unobserve(prev)
+  if (el) observer?.observe(el)
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  observer = null
+})
 
 /** 复现后关闭弹窗，让用户直接看到工作区 */
 async function restore(id: string): Promise<void> {
@@ -22,7 +48,7 @@ function formatTime(ts: number): string {
 
 type HistForm = 'text' | 'forum' | 'chat' | 'qa'
 
-function formOf(entry: HistEntry): HistForm {
+function formOf(entry: HistSummary): HistForm {
   return entry.form === 'forum'
     ? 'forum'
     : entry.form === 'chat'
@@ -32,39 +58,38 @@ function formOf(entry: HistEntry): HistForm {
         : 'text'
 }
 
-/** 同一分组里每种形式只展示最新一次快照 */
-function latestOf(entries: HistEntry[], form: HistForm): HistEntry | null {
+/** 同一分组里每种形式只展示最新一次快照（entries 已按 ts 倒序） */
+function latestOf(entries: HistSummary[], form: HistForm): HistSummary | null {
   return entries.find((e) => formOf(e) === form) ?? null
 }
 
-function groupTitle(entries: HistEntry[]): string {
+function groupTitle(entries: HistSummary[]): string {
   const forum = latestOf(entries, 'forum')
-  const fm = forum?.forum as { titles?: string[]; title?: string } | undefined
-  const forumTitle = fm?.titles?.[0] ?? fm?.title
-  if (forumTitle) return forumTitle
+  if (forum?.title) return forum.title
   const chat = latestOf(entries, 'chat')
-  if (chat?.chat?.title) return chat.chat.title
+  if (chat?.title) return chat.title
   const qa = latestOf(entries, 'qa')
-  if (qa?.qa?.title) return qa.qa.title
+  if (qa?.title) return qa.title
   const text = latestOf(entries, 'text')
-  if (text?.book) return text.book
-  if (text?.channel) return text.channel
-  const src = (entries[0]?.sourceText || entries[0]?.text || '').trim()
-  return src ? `${src.slice(0, 14)}…` : '（无书名）'
+  if (text?.title) return text.title
+  return '（无书名）'
 }
 
-function groupMeta(entries: HistEntry[]): string {
+function groupMeta(group: HistGroup): string {
+  const { entries } = group
   const ts = Math.max(...entries.map((e) => e.ts))
   const work = entries.find((e) => e.book.trim())?.book.trim() ?? ''
-  // 同名作品可能对应不同原文：显示短哈希，便于区分同名记录
-  const hash = entries[0]?.sourceHash?.slice(0, 6) ?? ''
+  // groupKey = 作品名 + '\u0000' + sourceHash；同名作品显示短哈希便于区分
+  const hash = (group.key.split('\u0000')[1] || '').slice(0, 6)
   return `${work ? `${work} · ` : ''}${hash ? `#${hash} · ` : ''}${formatTime(ts)} · ${
     entries.length
   } 次快照`
 }
 
-function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; meta: string }> {
-  const out: Array<{ entry: HistEntry; label: string; meta: string }> = []
+function modes(
+  entries: HistSummary[],
+): Array<{ entry: HistSummary; label: string; meta: string }> {
+  const out: Array<{ entry: HistSummary; label: string; meta: string }> = []
   const text = latestOf(entries, 'text')
   if (text) {
     out.push({
@@ -80,7 +105,7 @@ function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; m
     out.push({
       entry: forum,
       label: `帖子${forum.style ? ` · ${forum.style}` : ''}`,
-      meta: `${forum.forum?.comments.length ?? 0} 条书评 · ${formatTime(forum.ts)}`,
+      meta: `${forum.itemCount} 条书评 · ${formatTime(forum.ts)}`,
     })
   }
   const chat = latestOf(entries, 'chat')
@@ -88,7 +113,7 @@ function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; m
     out.push({
       entry: chat,
       label: `对话${chat.style ? ` · ${chat.style}` : ''}`,
-      meta: `${chat.chat?.messages.length ?? 0} 条消息 · ${formatTime(chat.ts)}`,
+      meta: `${chat.itemCount} 条消息 · ${formatTime(chat.ts)}`,
     })
   }
   const qa = latestOf(entries, 'qa')
@@ -96,14 +121,14 @@ function modes(entries: HistEntry[]): Array<{ entry: HistEntry; label: string; m
     out.push({
       entry: qa,
       label: `问答${qa.style ? ` · ${qa.style}` : ''}`,
-      meta: `${qa.qa?.body.trim().length ?? 0} 字 · ${formatTime(qa.ts)}`,
+      meta: `${qa.itemCount} 字 · ${formatTime(qa.ts)}`,
     })
   }
   return out
 }
 
-function removeGroup(entries: HistEntry[]): void {
-  store.removeHistoryGroup(entries.map((e) => e.id))
+function removeGroup(group: HistGroup): void {
+  store.removeHistoryGroup(group.key)
 }
 </script>
 
@@ -123,9 +148,9 @@ function removeGroup(entries: HistEntry[]): void {
         <span class="his-title" :title="group.entries[0]?.outDir">
           {{ groupTitle(group.entries) }}
         </span>
-        <button class="btn sm ghost" type="button" @click="removeGroup(group.entries)">删</button>
+        <button class="btn sm ghost" type="button" @click="removeGroup(group)">删</button>
       </div>
-      <div class="his-meta">{{ groupMeta(group.entries) }}</div>
+      <div class="his-meta">{{ groupMeta(group) }}</div>
 
       <div class="mode-list">
         <div v-for="mode in modes(group.entries)" :key="mode.entry.id" class="mode-row">
@@ -138,14 +163,13 @@ function removeGroup(entries: HistEntry[]): void {
       </div>
     </div>
 
-    <button
-      v-if="store.historyGroups.length > 0"
-      class="btn sm ghost mt8"
-      type="button"
-      @click="store.clearHistory()"
+    <div
+      v-if="store.historyGroups.length > 0 && (store.historyHasMore || store.historyLoading)"
+      ref="loadMoreEl"
+      class="load-more"
     >
-      清空历史
-    </button>
+      {{ store.historyLoading ? '正在加载…' : '下滑加载更多' }}
+    </div>
   </div>
 </template>
 
@@ -202,6 +226,13 @@ function removeGroup(entries: HistEntry[]): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10.5px;
+  color: var(--text-3, #8a8f99);
+}
+
+.load-more {
+  padding: 6px 0;
+  text-align: center;
+  font-size: 11px;
   color: var(--text-3, #8a8f99);
 }
 </style>

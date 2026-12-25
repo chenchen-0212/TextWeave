@@ -20,15 +20,17 @@ import {
   ConfigDir,
   DeleteAILog,
   DeleteHistoryEntries,
+  DeleteHistoryGroup,
   GenerateCover,
+  GetHistoryEntry,
   GetUITheme,
   ImportFont,
   ImportHistory,
   ListFonts,
+  ListHistoryGroups,
   LoadAIConfig,
   LoadAILogs,
   LoadConfig,
-  LoadHistory,
   OptimizeText,
   PickAIConfigFile,
   PickAIConfigSavePath,
@@ -49,6 +51,7 @@ import {
   SaveAILog,
   SaveConfig,
   SaveHistoryEntry,
+  UpdateHistoryMaterial,
   SaveImage,
   SetUITheme,
   SaveZip,
@@ -282,13 +285,69 @@ export async function getConfigDir(): Promise<string> {
 
 // ---------------------------------------------------------------- 历史与 AI 日志（SQLite）
 
-/** 读取历史快照（Go 侧首次读取会自动导入旧 history.json）。返回 JSON 数组字符串。 */
-export async function listHistory(): Promise<string> {
-  return (await LoadHistory()) || '[]'
+/** 历史列表/分组用的轻量摘要，不含完整 config 与材料详情。 */
+export interface HistorySummaryItem {
+  id: string
+  ts: number
+  groupKey: string
+  sourceHash: string
+  form: string
+  style: string
+  book: string
+  channel: string
+  title: string
+  pages: number
+  sizeLabel: string
+  itemCount: number
+  outDir: string
 }
 
-export async function saveHistoryEntry(entry: unknown): Promise<void> {
-  await SaveHistoryEntry(JSON.stringify(entry))
+export interface HistoryGroupPageResult {
+  items: HistorySummaryItem[]
+  cursor: string
+  hasMore: boolean
+}
+
+/** 按「作品分组」游标分页读取摘要；cursor 传空串加载第一页。 */
+export async function loadHistoryGroupPage(
+  limit: number,
+  cursor: string,
+): Promise<HistoryGroupPageResult> {
+  const res = (await ListHistoryGroups(limit, cursor)) as unknown as
+    | HistoryGroupPageResult
+    | null
+    | undefined
+  return {
+    items: Array.isArray(res?.items) ? res.items : [],
+    cursor: res?.cursor || '',
+    hasMore: Boolean(res?.hasMore),
+  }
+}
+
+/** 复现时按 id 读取单条完整快照 JSON；不存在返回空串。 */
+export async function getHistoryEntry(id: string): Promise<string> {
+  return (await GetHistoryEntry(id)) || ''
+}
+
+export async function saveHistoryEntry(entry: unknown): Promise<HistorySummaryItem | null> {
+  const res = (await SaveHistoryEntry(JSON.stringify(entry))) as unknown as
+    | HistorySummaryItem
+    | null
+    | undefined
+  return res || null
+}
+
+export async function updateHistoryMaterial(
+  groupKey: string,
+  form: string,
+  style: string,
+  material: unknown,
+): Promise<HistorySummaryItem | null> {
+  const res = (await UpdateHistoryMaterial(groupKey, form, style, JSON.stringify(material))) as unknown as
+    | HistorySummaryItem
+    | null
+    | undefined
+  return res || null
 }
 
 export async function importHistoryEntries(raw: string): Promise<void> {
@@ -297,6 +356,10 @@ export async function importHistoryEntries(raw: string): Promise<void> {
 
 export async function deleteHistoryEntries(ids: string[]): Promise<void> {
   if (ids.length) await DeleteHistoryEntries(ids)
+}
+
+export async function deleteHistoryGroup(groupKey: string): Promise<void> {
+  await DeleteHistoryGroup(groupKey)
 }
 
 export async function clearHistoryEntries(): Promise<void> {

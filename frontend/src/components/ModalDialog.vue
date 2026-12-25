@@ -24,6 +24,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <div class="modal-head">
           <strong>{{ title }}</strong>
           <span v-if="subtitle" class="modal-sub">{{ subtitle }}</span>
+          <div v-if="$slots.actions" class="modal-actions">
+            <slot name="actions" />
+          </div>
           <button class="btn sm ghost" type="button" @click="emit('close')">关闭</button>
         </div>
         <div class="modal-body">
@@ -77,6 +80,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.modal-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .modal-body {

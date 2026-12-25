@@ -40,6 +40,7 @@ import { buildQaLayout } from '../core/qaLayout'
 import { FontMetrics } from '../core/FontMetrics'
 import { countChars } from '../core/normalizer'
 import * as api from '../backend/api'
+import type { HistorySummaryItem } from '../backend/api'
 import { base64ToBlob } from '../utils/bytes'
 import { sanitizeConfig } from '../utils/templateCodec'
 import { ORIGINAL_STYLE, TEXT_STYLES } from '../utils/textStyle'
@@ -709,8 +710,8 @@ export const useAppStore = defineStore('app', () => {
       // 配置损坏时静默回退到默认值，不阻塞启动
     }
 
-    // 历史记录：从 SQLite 载入（自动迁移旧 history.json 与更早的 localStorage）
-    exportHistory.value = await loadHistory()
+    // 历史记录：后台异步加载第一页摘要，不阻塞首轮排版（含旧数据迁移）
+    void loadHistory()
 
     // 2) 环境信息
     void api.pyStatus().then((s) => {
@@ -1757,8 +1758,14 @@ export const useAppStore = defineStore('app', () => {
     config?: StyleConfig
   }
 
-  // 启动时由 init() 从文件载入
-  const exportHistory = ref<HistoryEntry[]>([])
+  /** 历史分页每页加载的作品分组数 */
+  const HISTORY_GROUP_PAGE_SIZE = 20
+
+  // 只缓存已加载页的轻量摘要；完整 config 与材料在复现时才按 id 查库
+  const exportHistory = ref<HistorySummaryItem[]>([])
+  const historyHasMore = ref(false)
+  const historyLoading = ref(false)
+  let historyCursor = ''
 
   function workNameOf(h: HistoryEntry): string {
     return (h.book || '').trim()
@@ -1827,18 +1834,17 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /**
-   * 载入历史：以 SQLite 为准（Go 侧已先合并旧 history.json），
-   * 再把更早期 localStorage 里的历史合并写库。
-   */
-  async function loadHistory(): Promise<HistoryEntry[]> {
-    let disk: HistoryEntry[] | null = null
-    try {
-      disk = parseHistory(await api.listHistory())
-    } catch {
-      disk = null
-    }
+  /** 把一条库内摘要合并进已加载缓存（按 id 去重；展示顺序由 historyGroups 统一排序）。 */
+  function applySavedSummary(summary: HistorySummaryItem | null): void {
+    if (!summary) return
+    exportHistory.value = [
+      summary,
+      ...exportHistory.value.filter((h) => h.id !== summary.id),
+    ]
+  }
 
+  /** 首次加载：先把更早期 localStorage 历史补缺导入库里，再拉第一页分组摘要。 */
+  async function loadHistory(): Promise<void> {
     let legacyRaw = ''
     try {
       legacyRaw = localStorage.getItem(HISTORY_STORAGE_KEY) || ''
@@ -1846,29 +1852,55 @@ export const useAppStore = defineStore('app', () => {
       // 隐私模式 / 禁用存储
     }
     const legacy = parseHistory(legacyRaw)
-    if (disk === null) return legacy
-    if (legacy.length === 0) return disk
-
-    const byId = new Map<string, HistoryEntry>()
-    for (const e of legacy) byId.set(e.id, e)
-    for (const e of disk) byId.set(e.id, e) // 同 id 以库里已有数据为准
-    const merged = [...byId.values()].sort((a, b) => b.ts - a.ts)
+    if (legacy.length > 0) {
+      try {
+        await api.importHistoryEntries(JSON.stringify(legacy))
+        await api.writeCache(HISTORY_LEGACY_BACKUP, legacyRaw)
+        localStorage.removeItem(HISTORY_STORAGE_KEY)
+      } catch {
+        // 写库失败：旧键保留，下次启动重试
+      }
+    }
 
     try {
-      await api.importHistoryEntries(JSON.stringify(merged))
-      await api.writeCache(HISTORY_LEGACY_BACKUP, legacyRaw)
-      localStorage.removeItem(HISTORY_STORAGE_KEY)
+      const page = await api.loadHistoryGroupPage(HISTORY_GROUP_PAGE_SIZE, '')
+      exportHistory.value = page.items
+      historyCursor = page.cursor
+      historyHasMore.value = page.hasMore
     } catch {
-      // 写库失败：旧键保留，下次启动重试
+      exportHistory.value = []
+      historyHasMore.value = false
     }
-    return merged
   }
 
-  /** 单条 upsert 到 SQLite；不改动内存中的顺序。 */
+  /** 滚动到底时加载下一页分组摘要。 */
+  async function loadMoreHistory(): Promise<void> {
+    if (historyLoading.value || !historyHasMore.value) return
+    historyLoading.value = true
+    try {
+      const page = await api.loadHistoryGroupPage(HISTORY_GROUP_PAGE_SIZE, historyCursor)
+      const loaded = new Set(exportHistory.value.map((h) => h.id))
+      exportHistory.value = [
+        ...exportHistory.value,
+        ...page.items.filter((it) => !loaded.has(it.id)),
+      ]
+      historyCursor = page.cursor
+      historyHasMore.value = page.hasMore
+    } catch {
+      // 翻页失败保持 hasMore，下次触底重试
+    } finally {
+      historyLoading.value = false
+    }
+  }
+
+  /** 单条 upsert 到 SQLite，并把返回的最新摘要同步回内存缓存。 */
   function persistEntry(entry: HistoryEntry): void {
-    void api.saveHistoryEntry(entry).catch(() => {
-      // 写库失败不影响导出主流程，下次变更会重试
-    })
+    void api
+      .saveHistoryEntry(entry)
+      .then(applySavedSummary)
+      .catch(() => {
+        // 写库失败不影响导出主流程，下次变更会重试
+      })
   }
 
   function removeEntriesFromDB(ids: string[]): void {
@@ -1876,18 +1908,22 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 历史分组：作品名 + 原文全文哈希都相同的图文/帖子快照合成一条。
-   * 进入记录后再分形式复现，避免同一部作品出现两条。
+   * 历史分组：按 groupKey 把已加载的同作品快照合并成一条，组内最新在前。
+   * 组顺序按组内最新 ts 倒序，不受加载页追加顺序影响。
    */
   const historyGroups = computed(() => {
-    const map = new Map<string, HistoryEntry[]>()
+    const map = new Map<string, HistorySummaryItem[]>()
     for (const h of exportHistory.value) {
-      const key = historyKeyOf(h)
-      const list = map.get(key)
+      const list = map.get(h.groupKey)
       if (list) list.push(h)
-      else map.set(key, [h])
+      else map.set(h.groupKey, [h])
     }
-    return [...map.entries()].map(([key, entries]) => ({ key, entries }))
+    return [...map.entries()]
+      .map(([key, entries]) => ({
+        key,
+        entries: [...entries].sort((a, b) => b.ts - a.ts),
+      }))
+      .sort((a, b) => b.entries[0].ts - a.entries[0].ts)
   })
 
   /** 论坛帖子生成成功后存档，历史记录里可直接复现这份材料。 */
@@ -1913,20 +1949,11 @@ export const useAppStore = defineStore('app', () => {
       bgName: bgName.value,
       config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
     }
-    // 同一作品 + 同一风格只保留最新一次生成快照，避免历史里堆重复项
+    // 同一作品 + 同一风格只保留最新一次生成快照（库内未加载的旧快照由 SQL 事务一并删除）
     const key = historyKeyOf(entry)
-    const same = exportHistory.value.find(
-      (h) =>
-        h.form === 'forum' &&
-        !h.outDir &&
-        h.style === style &&
-        historyKeyOf(h) === key,
+    exportHistory.value = exportHistory.value.filter(
+      (h) => !(h.form === 'forum' && !h.outDir && h.style === style && h.groupKey === key),
     )
-    exportHistory.value = [
-      entry,
-      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
-    ]
-    if (same) removeEntriesFromDB([same.id])
     persistEntry(entry)
   }
 
@@ -1954,18 +1981,9 @@ export const useAppStore = defineStore('app', () => {
     }
     // 同一作品 + 同一风格只保留最新一次生成快照
     const key = historyKeyOf(entry)
-    const same = exportHistory.value.find(
-      (h) =>
-        h.form === 'chat' &&
-        !h.outDir &&
-        h.style === style &&
-        historyKeyOf(h) === key,
+    exportHistory.value = exportHistory.value.filter(
+      (h) => !(h.form === 'chat' && !h.outDir && h.style === style && h.groupKey === key),
     )
-    exportHistory.value = [
-      entry,
-      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
-    ]
-    if (same) removeEntriesFromDB([same.id])
     persistEntry(entry)
   }
 
@@ -1974,27 +1992,14 @@ export const useAppStore = defineStore('app', () => {
    * 没有生成记录时补一条，避免用户改了内容却在历史里找不到。
    */
   function updateChatHistory(style: string, material: ChatMaterial): void {
-    const book = cfg.export.book.trim()
-    const sourceHash = hashSourceText(text.value)
-    const idx = exportHistory.value.findIndex(
-      (h) =>
-        h.form === 'chat' &&
-        h.style === style &&
-        !h.outDir &&
-        workNameOf(h) === book &&
-        sourceHashOf(h) === sourceHash,
-    )
-    if (idx < 0) {
-      recordChatGeneration(style, material)
-      return
-    }
-    const entry = exportHistory.value[idx]
-    const updated: HistoryEntry = {
-      ...entry,
-      chat: JSON.parse(JSON.stringify(material)) as ChatMaterial,
-    }
-    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
-    persistEntry(updated)
+    const key = `${cfg.export.book.trim()}\u0000${hashSourceText(text.value)}`
+    void api
+      .updateHistoryMaterial(key, 'chat', style, material)
+      .then((saved) => {
+        if (saved) applySavedSummary(saved)
+        else recordChatGeneration(style, material)
+      })
+      .catch(() => {})
   }
 
   let chatHistoryTimer: number | undefined
@@ -2035,44 +2040,22 @@ export const useAppStore = defineStore('app', () => {
       config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
     }
     const key = historyKeyOf(entry)
-    const same = exportHistory.value.find(
-      (h) =>
-        h.form === 'qa' &&
-        !h.outDir &&
-        h.style === style &&
-        historyKeyOf(h) === key,
+    exportHistory.value = exportHistory.value.filter(
+      (h) => !(h.form === 'qa' && !h.outDir && h.style === style && h.groupKey === key),
     )
-    exportHistory.value = [
-      entry,
-      ...exportHistory.value.filter((h) => !same || h.id !== same.id),
-    ]
-    if (same) removeEntriesFromDB([same.id])
     persistEntry(entry)
   }
 
   /** 问答材料改动后回写历史快照；没有生成记录时补一条。 */
   function updateQaHistory(style: string, material: QaMaterial): void {
-    const book = cfg.export.book.trim()
-    const sourceHash = hashSourceText(text.value)
-    const idx = exportHistory.value.findIndex(
-      (h) =>
-        h.form === 'qa' &&
-        h.style === style &&
-        !h.outDir &&
-        workNameOf(h) === book &&
-        sourceHashOf(h) === sourceHash,
-    )
-    if (idx < 0) {
-      recordQaGeneration(style, material)
-      return
-    }
-    const entry = exportHistory.value[idx]
-    const updated: HistoryEntry = {
-      ...entry,
-      qa: JSON.parse(JSON.stringify(material)) as QaMaterial,
-    }
-    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
-    persistEntry(updated)
+    const key = `${cfg.export.book.trim()}\u0000${hashSourceText(text.value)}`
+    void api
+      .updateHistoryMaterial(key, 'qa', style, material)
+      .then((saved) => {
+        if (saved) applySavedSummary(saved)
+        else recordQaGeneration(style, material)
+      })
+      .catch(() => {})
   }
 
   let qaHistoryTimer: number | undefined
@@ -2095,27 +2078,14 @@ export const useAppStore = defineStore('app', () => {
    * 让后来补生成的书评也能在历史里复现；没有生成记录时补一条。
    */
   function updateForumHistory(style: string, material: ForumMaterial): void {
-    const book = cfg.export.book.trim()
-    const sourceHash = hashSourceText(text.value)
-    const idx = exportHistory.value.findIndex(
-      (h) =>
-        h.form === 'forum' &&
-        h.style === style &&
-        !h.outDir &&
-        workNameOf(h) === book &&
-        sourceHashOf(h) === sourceHash,
-    )
-    if (idx < 0) {
-      recordForumGeneration(style, material)
-      return
-    }
-    const entry = exportHistory.value[idx]
-    const updated: HistoryEntry = {
-      ...entry,
-      forum: JSON.parse(JSON.stringify(material)) as ForumMaterial,
-    }
-    exportHistory.value = exportHistory.value.map((h, i) => (i === idx ? updated : h))
-    persistEntry(updated)
+    const key = `${cfg.export.book.trim()}\u0000${hashSourceText(text.value)}`
+    void api
+      .updateHistoryMaterial(key, 'forum', style, material)
+      .then((saved) => {
+        if (saved) applySavedSummary(saved)
+        else recordForumGeneration(style, material)
+      })
+      .catch(() => {})
   }
 
   /** 材料改动后自动回写历史快照（包括右侧背景图参数与编辑器里的即时修改）。 */
@@ -2172,26 +2142,20 @@ export const useAppStore = defineStore('app', () => {
       // 快照含封面图/字体路径：本机数据，复现时免去重选
       config: sanitizeConfig(JSON.parse(JSON.stringify(cfg)), { keepLocalPaths: true }),
     }
-    // 同一分钟内完全相同的导出不重复记录（微调重导场景）；
-    // 队列里同名任务若样式不同，配置比对不相等，仍各记一条
-    const configKey = JSON.stringify(entry.config)
-    const dup = exportHistory.value.find(
-      (h) =>
-        (h.form ?? 'text') === (entry.form ?? 'text') &&
-        h.book === entry.book &&
-        h.text === entry.text &&
-        h.bgPath === entry.bgPath &&
-        entry.ts - h.ts < 60_000 &&
-        JSON.stringify(h.config) === configKey,
-    )
-    if (dup) return
-    exportHistory.value = [entry, ...exportHistory.value]
+    // 同一分钟内完全相同的导出去重在 Go 事务里做，不受分页加载范围限制
     persistEntry(entry)
   }
 
-  /** 恢复一条历史快照：配置 + 文本 + 背景图一并回到工作区。 */
+  /** 恢复一条历史快照：按 id 从库里读出完整快照，配置 + 文本 + 背景图一并回到工作区。 */
   async function restoreHistory(id: string): Promise<void> {
-    const entry = exportHistory.value.find((h) => h.id === id)
+    const raw = await api.getHistoryEntry(id)
+    if (!raw) return
+    let entry: HistoryEntry | null = null
+    try {
+      entry = normalizeHistoryEntry(JSON.parse(raw))
+    } catch {
+      entry = null
+    }
     if (!entry) return
     if (entry.config) {
       mergeConfig(JSON.parse(JSON.stringify(entry.config)), { keepDefaultSite: true })
@@ -2222,15 +2186,16 @@ export const useAppStore = defineStore('app', () => {
     removeEntriesFromDB([id])
   }
 
-  /** 删除一条分组下的全部快照（图文 + 帖子），一次落库。 */
-  function removeHistoryGroup(ids: string[]): void {
-    const set = new Set(ids)
-    exportHistory.value = exportHistory.value.filter((h) => !set.has(h.id))
-    removeEntriesFromDB(ids)
+  /** 按分组键删除该作品的全部快照（含未加载页中的记录）。 */
+  function removeHistoryGroup(groupKey: string): void {
+    exportHistory.value = exportHistory.value.filter((h) => h.groupKey !== groupKey)
+    void api.deleteHistoryGroup(groupKey).catch(() => {})
   }
 
   function clearHistory(): void {
     exportHistory.value = []
+    historyHasMore.value = false
+    historyCursor = ''
     void api.clearHistoryEntries().catch(() => {})
   }
 
@@ -2516,6 +2481,9 @@ export const useAppStore = defineStore('app', () => {
     // 历史任务（N-06）
     exportHistory,
     historyGroups,
+    historyHasMore,
+    historyLoading,
+    loadMoreHistory,
     restoreHistory,
     recordForumGeneration,
     updateForumHistory,

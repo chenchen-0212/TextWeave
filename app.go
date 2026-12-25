@@ -213,20 +213,29 @@ func (a *App) WriteCache(name string, raw string) error {
 
 // ------------------------------------------------ 历史快照与 AI 日志（SQLite）
 
-// LoadHistory 返回历史快照 JSON 数组字符串（首次调用会导入旧 history.json）。
-func (a *App) LoadHistory() (string, error) {
+// ListHistoryGroups 按「作品分组」游标分页返回轻量摘要（只读摘要列，不读完整快照）。
+func (a *App) ListHistoryGroups(limit int, cursor string) (*historydb.HistoryGroupPage, error) {
+	s, err := a.historyStore()
+	if err != nil {
+		return nil, err
+	}
+	return s.ListHistoryGroups(limit, cursor)
+}
+
+// GetHistoryEntry 按 id 返回单条完整历史快照 JSON（复现时调用）。
+func (a *App) GetHistoryEntry(id string) (string, error) {
 	s, err := a.historyStore()
 	if err != nil {
 		return "", err
 	}
-	return s.ListHistory()
+	return s.GetHistoryEntry(id)
 }
 
-// SaveHistoryEntry 新增或原地更新一条历史快照（JSON 对象字符串）。
-func (a *App) SaveHistoryEntry(entry string) error {
+// SaveHistoryEntry 新增或原地更新一条历史快照（JSON 对象字符串），返回摘要；去重跳过返回 nil。
+func (a *App) SaveHistoryEntry(entry string) (*historydb.HistorySummary, error) {
 	s, err := a.historyStore()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	return s.SaveHistoryEntry(entry)
 }
@@ -247,6 +256,24 @@ func (a *App) DeleteHistoryEntries(ids []string) error {
 		return err
 	}
 	return s.DeleteHistory(ids)
+}
+
+// UpdateHistoryMaterial 更新库里匹配分组的最新生成记录材料，返回更新后的摘要；未匹配返回 nil。
+func (a *App) UpdateHistoryMaterial(groupKey, form, style, material string) (*historydb.HistorySummary, error) {
+	s, err := a.historyStore()
+	if err != nil {
+		return nil, err
+	}
+	return s.UpdateHistoryMaterial(groupKey, form, style, material)
+}
+
+// DeleteHistoryGroup 按分组键删除该作品下的全部历史快照。
+func (a *App) DeleteHistoryGroup(groupKey string) error {
+	s, err := a.historyStore()
+	if err != nil {
+		return err
+	}
+	return s.DeleteHistoryGroup(groupKey)
 }
 
 // ClearHistory 清空全部历史快照。
